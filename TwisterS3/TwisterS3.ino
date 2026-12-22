@@ -8,8 +8,8 @@
 #include <esp_system.h>
 
 Preferences prefs;
-#include "Display.h"
 #include "Inputs.h"
+#include "Display.h"
 #include "Screens.h"
 #include "Portal.h"
 #include "TwisterNet.h"
@@ -17,9 +17,9 @@ Preferences prefs;
 void setup(){
   Serial.begin(115200);
   delay(300);
-  Serial.println("\nTwister S3 | V15 | bancada");
+  Serial.println("\nTwister S3 | V16 | bancada");
   prefs.begin("twister13",false);
-  rotation=prefs.getUChar("rot",0)%4;style=prefs.getUChar("style",0)%3;
+  rotation=prefs.getUChar("rot",0)%4;style=prefs.getUChar("style",0)%STYLE_COUNT;
   autoRotate=prefs.getBool("autoRot",true);
   uint8_t priorMount=prefs.getUChar("mount",TWISTER_MOUNT)%4;
   mounting=prefs.getUChar("mount15",priorMount?priorMount:TWISTER_MOUNT)%4;
@@ -41,6 +41,9 @@ void loop(){
   drawUI();
   if(Serial.available()){
     char c=Serial.read();
+    if(c=='f' && !showingEffect && canvas.getBuffer()){
+      benchmarking=true;startSplash(0);
+    }
     if(c=='w'&&!joining&&!scanning){
       WiFi.scanDelete();scanning=WiFi.scanNetworks(true,false,false,200)!=WIFI_SCAN_FAILED;
     }

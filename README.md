@@ -1,4 +1,4 @@
-# Twister S3 · V15 de bancada
+# Twister S3 · V16 de bancada
 
 Firmware para ESP32-S3 N16R8, painel ST7789 SPI 240 × 280 e GY-521 conforme os arquivos Twister-V12. O ESP cria um portal local. Nenhum serviço externo, aplicativo ou internet é necessário.
 
@@ -20,10 +20,22 @@ O AP e o acesso LAN usam chaves geradas no próprio ESP. Quem tiver o QR pode co
 | B2 · IO41 | Percorre QR Wi-Fi, instrumentos, calibração, orientação e portal |
 | B3 · IO40 | Confirma a ação exibida, alterna os QR ou sai do efeito e volta à tela anterior |
 | B3 por 0,8 s | Volta ao QR inicial |
-| Tela no portal | Salva Redline, Órbita ou Horizonte para o próximo B1. Seleciona rotação automática ou ângulo fixo |
+| Tela no portal | Salva um dos seis efeitos para o próximo B1. Mostra o FPS e permite escolher rotação automática ou ângulo fixo |
 | Painel no portal | Exibe setas, contadores, acelerômetro, giroscópio e calibração |
 
-As telas só avançam pelos botões físicos. Cada efeito dura 3 segundos e mantém o último quadro até outro toque. B3 na tela de instrumentos reproduz o efeito escolhido. Mudar a orientação preserva a página e o efeito exibido.
+Na operação normal, as telas só avançam pelos botões físicos. Cada efeito fica em loop até outro toque. B3 na tela de instrumentos reproduz o efeito escolhido. Mudar a orientação preserva a página e o efeito exibido.
+
+## Animações e FPS · V16
+
+B1 percorre **Redline → Órbita → Horizonte → Líquido → Túnel → Radar** e volta a Redline. Para ir direto à água, selecione **Tela → Líquido** no portal e aperte **B1**. O efeito em execução pode ser diferente do salvo para o próximo toque.
+
+Em **Líquido**, a tela fica no ângulo de entrada. O sensor controla 90 partículas de água que se juntam, se separam e colidem com a borda. Incline a base com a tela em pé para ver as gotas caírem para o lado mais baixo. Com a tela deitada para cima, faça um giro curto. O giroscópio estima a mudança de direção nesse plano e pode acumular desvio. Incline a base novamente para recuperar a referência da gravidade.
+
+Durante o efeito, os controles de orientação e alinhamento do portal ficam bloqueados. Ao trocar de efeito ou sair, o firmware retoma o modo anterior, automático ou fixo. Nenhuma preferência de rotação é alterada. Sem o MPU-6050, o LCD indica **SEM IMU** e as gotas deixam de responder ao movimento da placa.
+
+O LCD e a aba **Tela** mostram a taxa de quadros enviados pelo firmware, atualizada a cada segundo. A meta é 60 fps. Wi-Fi, troca de orientação e outras tarefas podem reduzir a taxa. O SPI não confirma o que o vidro exibiu. Líquido usa 128 × 128 pixels e os demais efeitos usam até 192 × 108. Todos compartilham o mesmo buffer RGB565. Líquido guarda também o último quadro para enviar apenas as partes que mudaram.
+
+Para repetir o ensaio pela USB, envie `f` a 115200 baud fora de uma animação. O teste exibe cada efeito por sete segundos, registra o FPS na serial e retorna à página inicial do ensaio sem alterar a escolha salva. Um toque em qualquer botão interrompe o teste e executa a função normal do botão.
 
 ## Rotação automática · V15
 
@@ -39,8 +51,6 @@ O modo automático começa ativo na primeira instalação. A placa do GY-521 pre
 - **Corrigir a montagem** — com a placa em pé, escolha no portal um ângulo fixo que deixe o texto para cima. Aguarde o sensor estabilizar. Em **Corrigir o topo da tela**, pressione **Salvar topo e ativar automática**. Esse ajuste é independente da calibração horizontal do acelerômetro.
 
 Como o display sofreu dano físico, movimente apenas uma base firme e sem vidro exposto. Não pressione o LCD nem force o cabo USB. O projeto continua destinado à bancada.
-
-A animação usa uma área central de 192 × 108 em RGB565. Moldura e títulos ficam fixos e apenas as regiões com movimento são atualizadas. A meta é 60 quadros por segundo. O número mostrado depois de cada animação mede quadros enviados pelo firmware, sem medição óptica do LCD. A rede e outras tarefas podem afetar a cadência.
 
 Para calibrar, apoie o sensor plano e imóvel, com o eixo Z vertical. Na tela **Calibrar**, toque B3 ou use **Calibrar** no portal. São 200 amostras a intervalos de pelo menos 10 ms. O ajuste subtrai os desvios de X, Y e giro e preserva ±1 g em Z. Movimento excessivo ou posição incompatível rejeitam o ajuste. É uma correção em uma posição, sem calibração de escala em seis faces. Girar a tela não muda os eixos físicos.
 
@@ -92,8 +102,8 @@ Serial UART a 115200. Envie `?` para obter o estado JSON ou `w` para testar a bu
 
 ESP32-S3 rev. 0.2 na COM9, 16 MB de flash e 8 MB de PSRAM. O firmware foi gravado com verificação de integridade. Rede Twister-F0C0 iniciada, QR gerado com 29 módulos e MPU-6050 detectado em 0x68. A busca na versão manual retornou 5 nomes de rede e a tela permaneceu no QR. No ensaio dos efeitos antes da mudança de navegação, cada efeito enviou 180 quadros em 3 segundos. No PC foram testados os comandos do portal com respostas simuladas e o formato do estado real da placa. O ensaio não validou as interfaces elétricas da moto.
 
-## Arquivos da V15
+## Arquivos da V16
 
-O filtro fica em `TwisterS3/Orientation.h`. Os testes sintéticos em `tests/rotation.cpp` usam C++17. O estado JSON inclui `rot` (0 a 3), `autoRot`, `canAlign` e `mount`. A versão mantém o namespace de preferências da V13 para preservar a configuração da placa.
+O filtro fica em `TwisterS3/Orientation.h`, a simulação em `TwisterS3/Liquid.h` e o controle de quadros em `TwisterS3/FrameClock.h`. Os testes sintéticos em `tests/rotation.cpp` e `tests/animation.cpp` usam C++17. O estado JSON inclui `rot` (0 a 3), `autoRot`, `rotationLocked` (bloqueio temporário de Líquido), `canAlign`, `mount`, `style` (0 a 5), `activeStyle`, `playing` e `fps`. A versão mantém o namespace de preferências da V13 para preservar a configuração da placa.
 
 O ZIP contém os binários gravados. Os endereços da versão para este S3 são 0x0000 para `TwisterS3.ino.bootloader.bin`, 0x8000 para `TwisterS3.ino.partitions.bin`, 0xE000 para `boot_app0.bin` e 0x10000 para `TwisterS3.ino.bin`. O script de compilação usa as ferramentas locais em `.tools` no PC original. O ZIP não inclui o ambiente Arduino.

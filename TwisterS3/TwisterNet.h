@@ -27,10 +27,11 @@ void statusJson(String &out){
   d["net"]=netState;d["online"]=online;d["joining"]=joining;
   d["ssid"]=joining?tryingName:online?savedName:String("");
   d["ip"]=online?WiFi.localIP().toString():String("");
-  d["scan"]=scanning;d["rot"]=rotation;d["style"]=style;d["playing"]=playing;
+  d["scan"]=scanning;d["rot"]=rotation;d["style"]=style;d["playing"]=showingEffect;
   d["autoRot"]=autoRotate;d["canAlign"]=tilt.stable>=0;d["mount"]=mounting;
   d["showingEffect"]=showingEffect;d["activeStyle"]=activeStyle;
-  d["page"]=int(page);d["fps"]=roundf(fps*10)/10;d["uptime"]=millis()/1000;
+  d["rotationLocked"]=liquidLocked();
+  d["page"]=int(page);d["fps"]=showingEffect?roundf(frameClock.fps*10)/10:0;d["uptime"]=millis()/1000;
   d["imu"]=imu.addr;d["cal"]=imu.result;d["samples"]=imu.samples;
   auto a=d["motion"].to<JsonArray>();
   if(imu.addr)for(int i=0;i<6;i++)a.add(roundf(imu.get(i)*1000)/1000);
@@ -87,6 +88,9 @@ void control(){
     answer("Mantenha a placa imóvel");return;
   }
   if(value!=String(v)||v<0){answer("Valor inválido",400);return;}
+  if((action=="rot" || action=="align") && liquidLocked()){
+    answer("Saia de Líquido para mudar a orientação",409);return;
+  }
   if(action=="align"){
     if(!alignTop()){answer("Mantenha a placa em pé e estável",409);return;}
     answer("Topo salvo. Rotação automática ativa");return;
@@ -94,7 +98,7 @@ void control(){
   if(action=="rot"&&v<=4){
     rotateTo(v);
   }
-  else if(action=="style"&&v<3){selectEffect(v);answer("Salvo. Aperte B1 no painel");return;}
+  else if(action=="style"&&v<STYLE_COUNT){selectEffect(v);answer("Salvo. Aperte B1 no painel");return;}
   else if(action=="input"&&v<16&&web.arg("verified")=="1"){
     if(!inputs.enable(v,web.arg("on")=="1")){answer("Entrada indisponível",409);return;}
   }else{answer("Opção inválida",400);return;}

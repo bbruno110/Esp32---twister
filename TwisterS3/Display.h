@@ -2,12 +2,19 @@
 #include <Adafruit_ST7789.h>
 #include <Adafruit_GFX.h>
 #include "qrcodegen.h"
+#include "FrameClock.h"
+#include "Liquid.h"
+#include "Orientation.h"
 
 Adafruit_ST7789 lcd(&SPI,10,9,8);
 constexpr uint16_t ink=0x0862, paper=0xFFFF, mint=0x4FD7, dim=0x9D15, orange=0xFC67, blue=0x4DBF;
 constexpr int AW=192, AH=108;
 GFXcanvas16 canvas(AW,AH);
-const char *styles[]={"REDLINE","ORBITA","HORIZONTE"};
+const char *const styles[]={"REDLINE","ORBITA","HORIZONTE","LIQUIDO","TUNEL","RADAR"};
+constexpr uint8_t STYLE_COUNT=sizeof(styles)/sizeof(styles[0]);
+constexpr uint8_t LIQUID_STYLE=3;
+static_assert(Liquid::size*Liquid::size<=AW*AH);
+uint8_t mounting=TWISTER_MOUNT;
 uint8_t rotation=0, style=0;
 String apName,apKey,lanKey;
 int w,h;
@@ -21,12 +28,12 @@ void line(int y,String msg,int size=2,uint16_t color=paper){
 }
 void orient(){
   lcd.setRotation(rotation); w=lcd.width(); h=lcd.height();
-  lcd.fillScreen(ink); lcd.setTextWrap(false);
+  lcd.setTextWrap(false);
 }
 void initDisplay(){
   SPI.begin(12,-1,11,10);
   lcd.init(240,280,SPI_MODE0); lcd.setSPISpeed(40000000);
-  orient();
+  orient();lcd.fillScreen(ink);
   Serial.printf("TFT ST7789 %dx%d SPI 40MHz | buffer %s\n",w,h,canvas.getBuffer()?"OK":"ERRO");
 }
 void showQR(bool lan){
@@ -58,25 +65,60 @@ void blit(int y,int left=0,int top=0,int width=AW,int height=AH){
   lcd.startWrite(); lcd.setAddrWindow((w-AW)/2+left,y+top,width,height);
   lcd.writePixels(pixels,width*height); lcd.endWrite();
 }
-bool playing=false,showingEffect=false;
+bool showingEffect=false;
 uint8_t activeStyle=0;
-int64_t started,nextFrame;
-unsigned frames=0;
-float fps=0;
-float lastPhase=0;
+FrameClock frameClock;
+Liquid liquid;
+LiquidUpdates liquidUpdates;
+bool liquidSensor=false;
+bool liquidLocked(){return showingEffect && activeStyle==LIQUID_STYLE;}
+int effectHeight(){return activeStyle==LIQUID_STYLE ? Liquid::size : AH;}
+void effectHeader(bool full=true){
+  auto &c=canvas;
+  c.fillRect(full?0:96,0,full?AW:48,16,ink);
+  c.setTextWrap(false);c.setTextSize(2);
+  if(full){c.setCursor(0,0);c.setTextColor(paper);c.print("TWISTER");}
+  c.setCursor(96,0);c.setTextColor(mint);
+  if(frameClock.fps>0)c.print(frameClock.fps,1);
+  else c.print("--.-");
+  int y=(h-effectHeight())/2-31;
+  if(full){
+    c.setCursor(144,0);c.print(" FPS");
+    blit(y,0,0,AW,16);
+  }else blit(y,96,0,48,16);
+}
+void effectName(){
+  int y=(h+effectHeight())/2+8;
+  liquidSensor=imu.addr!=0;
+  lcd.fillRect(0,y,w,16,ink);
+  if(activeStyle==LIQUID_STYLE && !liquidSensor)line(y,"LIQUIDO / SEM IMU",2,orange);
+  else line(y,styles[activeStyle],2,mint);
+}
 void effectLabels(){
   lcd.fillScreen(ink);
-  line((h-AH)/2-36,"TWISTER",3,paper);
-  line((h+AH)/2+14,styles[activeStyle],2,mint);
-  line(h-17,"B1  PROXIMO   B2  TELA   B3  VOLTAR",1,dim);
+  effectHeader();effectName();
+  line(h-16,"B1  PROXIMO   B2  TELA   B3  VOLTAR",1,dim);
 }
-void startSplash(){
+void startSplash(uint8_t index){
   if(!canvas.getBuffer())return;
-  activeStyle=style;showingEffect=true;
-  effectLabels();lastPhase=0;
-  playing=true; frames=0; started=nextFrame=esp_timer_get_time();
+  activeStyle=index;showingEffect=true;
+  if(liquidLocked())liquid.reset();
+  frameClock=FrameClock{};
+  effectLabels();
+  frameClock.reset(esp_timer_get_time());
 }
 void paintEffect(float t,bool full){
+  if(activeStyle==LIQUID_STYLE){
+    if(liquidSensor!=(imu.addr!=0))effectName();
+    liquid.render(canvas.getBuffer(),t);
+    lcd.startWrite();
+    liquidUpdates.update(canvas.getBuffer(),full,[](int x,int y,int width,int height,uint16_t *pixels){
+      lcd.setAddrWindow((w-Liquid::size)/2+x,(h-Liquid::size)/2+y,width,height);
+      lcd.writePixels(pixels,width*height);
+    });
+    lcd.endWrite();
+    return;
+  }
   auto &c=canvas; c.fillScreen(ink);
   float sweep=0.5f-0.5f*cosf(6.2831853f*t);
   if(activeStyle==0){
@@ -99,7 +141,7 @@ void paintEffect(float t,bool full){
       }
     }
     c.fillCircle(96,54,6+sweep*7,mint);
-  }else{
+  }else if(activeStyle==2){
     c.fillCircle(96,37,19,orange);
     for(int i=26;i<57;i+=5)c.drawFastHLine(74,i,44,ink);
     for(int i=-6;i<=6;i++)c.drawLine(96,56,96+i*40,107,i==-1||i==1?mint:0x1A71);
@@ -112,23 +154,57 @@ void paintEffect(float t,bool full){
       c.fillRect(x-4,56-b,9,b,0x19AB);
       c.drawFastVLine(x,59-b,4,blue);
     }
+  }else if(activeStyle==4){
+    // Túnel de hexágonos. Anéis distantes são menores e menos luminosos.
+    constexpr uint16_t glow[]={0x1167,0x1A71,0x2B78,blue,mint,paper};
+    for(int i=0;i<12;i++){
+      float z=fmodf((i+1.f)/12+2*t,1.f);
+      float r=4+114*z*z;
+      float a=t*6.2831853f+z*1.5f;
+      float x=96+(1-z)*23*sinf(6.2831853f*t),y=54+(1-z)*14*cosf(6.2831853f*t);
+      int px=x+r*cosf(a),py=y+r*sinf(a);
+      for(int j=1;j<=6;j++){
+        float b=a+j*1.04719755f;
+        int nx=x+r*cosf(b),ny=y+r*sinf(b);
+        c.drawLine(px,py,nx,ny,glow[int(z*6)]);
+        if(z>.55f)c.fillCircle(nx,ny,1,orange);
+        px=nx;py=ny;
+      }
+    }
+  }else{
+    constexpr uint16_t trail[]={0x0904,0x0966,0x09C7,0x0A29,0x0ACA,0x0B6D,0x14B0,0x2D93};
+    float a=t*12.566371f;
+    for(int j=63;j>=0;j--){
+      float b=a-j*.018f;
+      c.drawLine(96,54,96+50*cosf(b),54+50*sinf(b),trail[7-j/8]);
+    }
+    for(int i=1;i<=3;i++)c.drawCircle(96,54,i*17,0x24AF);
+    c.drawFastHLine(45,54,103,0x24AF);c.drawFastVLine(96,3,103,0x24AF);
+    for(int i=0;i<8;i++){
+      float b=i*2.4f,r=12+(i*17)%35;
+      float age=fmodf(a-b+18.849556f,6.2831853f);
+      int x=96+r*cosf(b),y=54+r*sinf(b);
+      c.fillCircle(x,y,age<1?2:1,age<1?orange:0x2592);
+      if(age<1)c.drawCircle(x,y,3+age*6,age<.5f?paper:mint);
+    }
+    c.drawLine(96,54,96+51*cosf(a),54+51*sinf(a),mint);
+    c.fillCircle(96,54,3,paper);
   }
   int y=(h-AH)/2;
   if(activeStyle==0)blit(y,18,15,156,86);
-  else if(activeStyle==1)blit(y,40,0,112,108);
-  else if(!full)blit(y,0,56,AW,52);
+  else if(activeStyle==1 || activeStyle==5)blit(y,40,0,112,108);
+  else if(activeStyle==4)blit(y,24,0,144,AH);
+  else if(activeStyle==2 && !full)blit(y,0,56,AW,52);
   else blit(y);
 }
 void animate(){
-  int64_t now=esp_timer_get_time();
-  if(now<nextFrame)return;
-  float t=(now-started)/3000000.f;
-  if(t>=1){
-    playing=false; fps=frames*1000000.f/(now-started);
-    Serial.printf("Splash %s | %u quadros | %.1f fps\n",styles[activeStyle],frames,fps); return;
+  if(!frameClock.due(esp_timer_get_time()))return;
+  if(activeStyle==LIQUID_STYLE){
+    liquid.step(frameClock.dt,imu.get(0),imu.get(1),imu.get(5),mounting,rotation,imu.addr && !imu.fails);
   }
-  lastPhase=t;
-  paintEffect(t,frames==0);
-  frames++;
-  nextFrame=started+(((now-started)*60/1000000)+1)*1000000/60+1;
+  paintEffect(frameClock.phase,!frameClock.report);
+  if(frameClock.sent(esp_timer_get_time())){
+    effectHeader(false);
+    Serial.printf("Loop %s | %.1f fps\n",styles[activeStyle],frameClock.fps);
+  }
 }

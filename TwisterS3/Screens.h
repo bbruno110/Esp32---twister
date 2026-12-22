@@ -3,13 +3,13 @@
 enum Page{PAIR,DASH,CAL,ROTATE,PORTAL};
 Page page=PAIR;
 bool redraw=true,selectedPending=true;
+bool benchmarking=false;
 uint32_t lastUI=0;
 OrientationFilter tilt;
 bool autoRotate=true;
-uint8_t mounting=TWISTER_MOUNT;
 uint32_t orientationSample=0;
 void go(Page dest){
-  page=dest;playing=false;showingEffect=false;redraw=true;
+  page=dest;showingEffect=false;redraw=true;
 }
 void selectEffect(uint8_t s){
   if(s!=style){style=s;prefs.putUChar("style",style);}
@@ -20,7 +20,7 @@ void applyOrientation(uint8_t r){
   rotation=r;orient();
   if(showingEffect){
     effectLabels();
-    paintEffect(lastPhase,true);
+    paintEffect(frameClock.phase,true);
   }else redraw=true;
   Serial.printf("Tela %u graus | %s | pagina %d\n",rotation*90,autoRotate?"auto":"fixa",int(page));
 }
@@ -48,23 +48,24 @@ void trackOrientation(){
   if(imu.last==orientationSample)return;
   orientationSample=imu.last;
   int step=tilt.sample(imu.last,imu.get(0),imu.get(1),imu.get(2),imu.get(5));
-  if(!autoRotate)return;
+  if(!autoRotate || liquidLocked())return;
   int r=tilt.target(mounting);
   if(r>=0)applyOrientation(r);
   else if(step)applyOrientation((rotation+4+step)%4);
 }
 void press(int b,bool hold=false){
+  benchmarking=false;
   Serial.printf("B%d %s\n",b+1,hold?"longo":"curto");
   if(hold){go(PAIR);return;}
   if(b==0){
-    if(!selectedPending)selectEffect((style+1)%3);
-    selectedPending=false;startSplash();return;
+    if(!selectedPending)selectEffect((style+1)%STYLE_COUNT);
+    selectedPending=false;startSplash(style);return;
   }
   if(b==1){go(Page((page+1)%5));return;}
   if(showingEffect){go(page);return;}
   switch(page){
     case PAIR:go(PORTAL);break;
-    case DASH:selectedPending=false;startSplash();break;
+    case DASH:selectedPending=false;startSplash(style);break;
     case CAL:if(imu.samples<0)imu.calibrate();break;
     case ROTATE:rotateTo(autoRotate?0:rotation+1);break;
     case PORTAL:go(PAIR);break;
@@ -95,7 +96,12 @@ void showPortal(){
 }
 void drawUI(){
   if(showingEffect){
-    if(playing)animate();
+    animate();
+    // Ensaio solicitado pela USB. Não muda o efeito salvo nem grava na flash.
+    if(benchmarking && frameClock.previous-frameClock.start>=7*FrameClock::second){
+      if(activeStyle+1<STYLE_COUNT)startSplash(activeStyle+1);
+      else{benchmarking=false;go(page);Serial.println("Fim do teste de FPS");}
+    }
     return;
   }
   bool full=redraw;

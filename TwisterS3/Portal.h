@@ -44,7 +44,8 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <div class="row"><b id="calText"></b><button id="cal" onclick="send('cal')">Calibrar</button></div><progress hidden id="bar" max="200"></progress></section>
 <button class="primary" onclick="tab(2)">Ver as 16 vias</button></article>
 <article hidden><h1>Tela do painel</h1>
-<section><div class="head"><h2>Animações</h2><output id="fps">60 fps · alvo</output></div><p>Toque para salvar. Aperte B1 no painel para reproduzir.</p>
+<section><div class="head"><h2>Animações</h2><output id="fps">Meta de 60 fps</output></div><p>Toque para salvar e aperte B1 no painel para iniciar o loop. Use B1 para trocar ou B3 para voltar.</p>
+<p class="fine" id="nowPlaying" hidden></p>
 <div id="styles"></div></section>
 <section><div class="head"><h2>Orientação</h2><output id="angle">—</output></div>
 <p>Gire a base e mantenha a posição por meio segundo. Escolha um ângulo para travar a imagem.</p>
@@ -55,7 +56,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <p>Com a base em pé, escolha um ângulo fixo que deixe o texto legível. Aguarde meio segundo e salve esta posição como topo.</p>
 <button id="align" disabled onclick="send('align')">Salvar topo e ativar automática</button></details></section>
 <section><h2>Atalhos</h2><p>B1 muda o efeito. B2 troca a tela. B3 confirma a ação. Segure B3 para voltar ao QR inicial.</p>
-<p>O último quadro fica na tela até o próximo toque. Girar a base mantém a página e o efeito.</p></section></article>
+<p>Em Líquido, a tela fica fixa. Incline ou gire a base para espalhar as gotas. O contador mede os quadros enviados ao LCD a cada segundo.</p></section></article>
 <article hidden><h1>Mapa das 16 vias</h1>
 <section><h2>Leitura em bancada</h2><p>As etiquetas seguem o desenho V12. Funções e polaridades da moto ainda precisam de confirmação. Nunca ligue o chicote direto ao ESP.</p>
 <div id="channels"></div></section>
@@ -77,7 +78,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <p class="fine">O celular pode indicar “sem internet”. Permaneça na rede do ESP. Se a conexão cair ao trocar de canal, leia o QR novamente.</p></section>
 <section id="lan" hidden>Para alterar a rede, conecte o celular ao Wi-Fi do ESP usando o QR inicial.</section>
 </article>
-<footer id="foot">TWISTER S3 · V15 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
+<footer id="foot">TWISTER S3 · V16 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
 const key=location.hash.slice(1);
@@ -107,11 +108,16 @@ async function send(a,v=0,extra={}){
 const art=[
  '<path d="M10 45 A32 32 0 0 1 74 45" stroke-dasharray="3 3" stroke-width="7"/><path d="M42 45L62 22" stroke="#ff885a" stroke-width="4"/>',
  '<circle cx="42" cy="29" r="20"/><circle cx="42" cy="29" r="13" stroke="#63aacd"/><circle cx="42" cy="29" r="5" fill="currentColor"/><circle cx="62" cy="29" r="3" fill="#fff"/>',
- '<circle cx="42" cy="23" r="13" stroke="none" fill="#ff885a"/><path d="M10 36H74M10 42H74M10 50H74M42 36L20 54M42 36L64 54"/>'
+ '<circle cx="42" cy="23" r="13" stroke="none" fill="#ff885a"/><path d="M10 36H74M10 42H74M10 50H74M42 36L20 54M42 36L64 54"/>',
+ '<circle cx="42" cy="29" r="22" stroke="#63aacd"/><path d="M20 30 Q30 36 42 29 T64 28 A22 22 0 0 1 20 30" fill="#087dca" stroke="#6ee9e1"/><circle cx="47" cy="38" r="3" stroke="white"/><circle cx="35" cy="42" r="1" stroke="white"/>',
+ '<path d="M16 29L29 7H55L68 29L55 51H29ZM27 26L37 15L52 18L57 32L47 43L32 40Z"/><circle cx="42" cy="29" r="5" stroke="#63aacd"/>',
+ '<circle cx="42" cy="29" r="22" stroke="#63aacd"/><circle cx="42" cy="29" r="12" stroke="#63aacd"/><path d="M42 29V7Q55 7 61 18Z" fill="#377953"/><circle cx="31" cy="38" r="2" stroke="#ff885a"/>'
 ];
-['Redline','Órbita','Horizonte'].forEach((s,i)=>{
+const effects=['Redline','Órbita','Horizonte','Líquido','Túnel','Radar'];
+const descriptions=['Ponteiro esportivo','Anéis de luz','Estrada ao pôr do sol','90 gotas em movimento · tela fixa','Passagem por anéis de luz','Varredura com ecos'];
+effects.forEach((s,i)=>{
  let b=document.createElement('button');b.className='effect';
- b.innerHTML='<svg viewBox="0 0 84 58" fill="none" stroke="#beff56" stroke-width="2">'+art[i]+'</svg><span>'+s+'<small>'+['Ponteiro esportivo','Anéis de luz','Estrada ao pôr do sol'][i]+'</small></span>▶';
+ b.innerHTML='<svg viewBox="0 0 84 58" fill="none" stroke="#beff56" stroke-width="2">'+art[i]+'</svg><span>'+s+'<small>'+descriptions[i]+'</small></span>▶';
  b.onclick=()=>send('style',i);$('styles').append(b)
 });
 for(let i=0;i<4;i++){
@@ -150,7 +156,7 @@ function render(d){
  data=d;
  if(first){tab(d.online||!direct?0:3);first=false}
  $('badge').textContent=d.online?'● Na rede':'● Local';
- $('foot').textContent=d.ap+' · V15 · '+d.uptime+' s';
+ $('foot').textContent=d.ap+' · V16 · '+d.uptime+' s';
  $('netText').textContent=d.net+(d.ip?' · '+d.ip:'');
  $('ssidName').textContent=d.ssid||d.ap;
  $('forget').hidden=!direct;
@@ -167,11 +173,14 @@ function render(d){
  });
  $('cal').disabled=!d.imu||d.samples>=0;$('bar').hidden=d.samples<0;$('bar').value=d.samples;
  $('calText').textContent=d.imu?d.cal:'Verifique o GY-521';
- $('fps').textContent=d.playing?'Reproduzindo':d.fps?d.fps.toFixed(1)+' fps':'60 fps · alvo';
- $('angle').textContent=d.rot*90+'° · '+(d.autoRot?'Auto':'Fixa');
- $('autoRot').classList.toggle('selected',!!d.autoRot);
- $('align').disabled=!d.canAlign;
- $('rotInfo').textContent=!d.imu?'Sensor ausente. A tela mantém o ângulo atual.':d.autoRot?'Na mesa, faça um giro de 90° e pare. Em pé, a tela segue a inclinação.':'Rotação bloqueada no ângulo escolhido.';
+ $('fps').textContent=!d.playing?'Meta de 60 fps':d.fps?d.fps.toFixed(1).replace('.',',')+' fps':'Medindo…';
+ $('nowPlaying').hidden=!d.playing;
+ $('nowPlaying').textContent='Em loop · '+effects[d.activeStyle]+(d.activeStyle===3&&!d.imu?' · Sem sensor':'');
+ $('angle').textContent=d.rot*90+'° · '+(d.rotationLocked?'Líquido':d.autoRot?'Auto':'Fixa');
+ $('autoRot').classList.toggle('selected',!!d.autoRot && !d.rotationLocked);
+ for(const button of [$('autoRot'),...$('rot').children])button.disabled=!!d.rotationLocked;
+ $('align').disabled=!!d.rotationLocked || !d.canAlign;
+ $('rotInfo').textContent=d.rotationLocked?'Tela fixa durante o efeito Líquido. Ao sair, a orientação volta ao modo escolhido.':!d.imu?'Sensor ausente. A tela mantém o ângulo atual.':d.autoRot?'Na mesa, faça um giro de 90° e pare. Em pé, a tela segue a inclinação.':'Rotação bloqueada no ângulo escolhido.';
  ['rot','styles'].forEach((k,j)=>[...$(k).children].forEach((b,i)=>b.classList.toggle('selected',i===(j?d.style:d.autoRot?-1:d.rot))));
  showChannels(d)
 }
