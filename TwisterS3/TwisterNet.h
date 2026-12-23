@@ -1,4 +1,6 @@
 #pragma once
+#include <esp_wifi.h>
+#include <esp_wifi_ap_get_sta_list.h>
 WebServer web(80);
 DNSServer dns;
 String savedName,savedPass,tryingName,tryingPass;
@@ -21,20 +23,69 @@ void joinNetwork(String name,String pass){
   tryingName=name;tryingPass=pass;netState="Conectando";
   WiFi.begin(name.c_str(),pass.length()?pass.c_str():nullptr);
 }
-void statusJson(String &out){
+uint64_t peerMac(){
+  if(web.client().localIP()!=WiFi.softAPIP())return 0;
+  wifi_sta_list_t stations{};
+  wifi_sta_mac_ip_list_t pairs{};
+  if(esp_wifi_ap_get_sta_list(&stations)!=ESP_OK ||
+     esp_wifi_ap_get_sta_list_with_ip(&stations,&pairs)!=ESP_OK)return 0;
+  uint32_t ip=web.client().remoteIP();
+  for(int i=0;i<pairs.num;i++)if(ip && pairs.sta[i].ip.addr==ip){
+    uint64_t id=0;
+    for(uint8_t b:pairs.sta[i].mac)id=(id<<8)|b;
+    return id;
+  }
+  return 0;
+}
+String phoneId(uint64_t mac){
+  char buf[13];snprintf(buf,sizeof buf,"%012llX",(unsigned long long)mac);
+  return String(buf);
+}
+int currentAdmin(){return phones.identify(peerMac(),web.header("X-Phone").c_str());}
+void statusJson(String &out,int me=-1){
   JsonDocument d;
   d["ap"]=apName;d["clients"]=WiFi.softAPgetStationNum();
+  d["admin"]=me>=0;d["limit"]=phones.limit;d["slots"]=phones.slots;d["registered"]=phones.count();
+  if(me>=0){
+    auto list=d["admins"].to<JsonArray>();
+    for(auto &a:phones.admins)if(a.mac)list.add(phoneId(a.mac));
+    d["self"]=phoneId(phones.admins[me].mac);
+  }
   d["net"]=netState;d["online"]=online;d["joining"]=joining;
-  d["ssid"]=joining?tryingName:online?savedName:String("");
-  d["ip"]=online?WiFi.localIP().toString():String("");
+  d["ssid"]=me<0?String(""):joining?tryingName:online?savedName:String("");
+  d["ip"]=me>=0&&online?WiFi.localIP().toString():String("");
   d["scan"]=scanning;d["rot"]=rotation;d["style"]=style;d["playing"]=showingEffect;
   d["autoRot"]=autoRotate;d["canAlign"]=tilt.stable>=0;d["mount"]=mounting;
   d["showingEffect"]=showingEffect;d["activeStyle"]=activeStyle;
-  d["rotationLocked"]=liquidLocked();
+  d["rotationLocked"]=liquidLocked()||mapActive();
   if(liquidLocked()){
     d["drops"]=liquid.count;d["capacity"]=Liquid::capacity;d["burst"]=liquid.burst;
   }
+  if(showingEffect && activeStyle==MAP_STYLE){
+    d["mapReady"]=navMap.city!=nullptr;
+    d["mapSeed"]=navMap.seed;
+    d["pilot"]=navMap.automatic;
+    d["steer"]=navMap.steer;
+    d["pointerDeg"]=lroundf(navMap.pointerAngle()*180/Minimap::pi);
+    d["angled"]=navMap.angled;
+    d["places"]=navMap.placeCount;
+    d["blocked"]=navMap.blocked;
+    d["reverse"]=navMap.speed<0;
+    d["simKph"]=lroundf(navMap.kph);
+    d["simMeters"]=lroundf(navMap.remaining);
+    d["destination"]=navMap.back?"A":"B";
+  }
+  d["motoHome"]=motoHome && !showingEffect && page==PAIR;
   d["page"]=int(page);d["fps"]=showingEffect?roundf(frameClock.fps*10)/10:0;d["uptime"]=millis()/1000;
+  auto buttons=d["buttons"].to<JsonArray>();
+  auto actions=d["actions"].to<JsonArray>();
+  auto recent=d["recent"].to<JsonArray>();
+  uint32_t now=millis();
+  for(int i=0;i<3;i++){
+    buttons.add(keys[i].stable);
+    actions.add(keyAction(i));
+    recent.add(keys[i].down!=0 && now-keys[i].down<750);
+  }
   d["imu"]=imu.addr;d["cal"]=imu.result;d["samples"]=imu.samples;
   auto a=d["motion"].to<JsonArray>();
   if(imu.addr)for(int i=0;i<6;i++)a.add(roundf(imu.get(i)*1000)/1000);
@@ -58,10 +109,54 @@ bool allowed(){
   return true;
 }
 void answer(String msg,int code=200){web.send(code,"text/plain; charset=utf-8",msg);}
+bool setCapacity(int limit){
+  wifi_config_t cfg{};
+  if(esp_wifi_get_config(WIFI_IF_AP,&cfg)!=ESP_OK)return false;
+  cfg.ap.max_connection=limit;
+  return esp_wifi_set_config(WIFI_IF_AP,&cfg)==ESP_OK;
+}
+void savePhones(const Phones &next){
+  bool change=phones.limit!=next.limit;
+  if(change&&!setCapacity(next.limit)){answer("Falha ao alterar limite",503);return;}
+  if(prefs.putBytes("phones24",&next,sizeof next)!=sizeof next){
+    if(change)setCapacity(phones.limit);
+    answer("Falha ao salvar",503);return;
+  }
+  phones=next;answer("Acesso atualizado");
+}
 void control(){
   if(!allowed())return;
   String action=web.arg("a"),value=web.arg("v");
   int v=value.toInt();
+  if(action=="pair"){
+    uint64_t mac=peerMac();
+    String token=web.header("X-Phone");
+    if(!mac||!Phones::valid(token.c_str())){answer("Use o navegador na rede Twister",403);return;}
+    bool recover=web.arg("replace")=="1";
+    if(page!=PORTAL||showingEffect||recover!=pairing.recovery||value!=String(v)||!pairing.use(v,millis())){
+      answer("Confira o código e o modo na tela do ESP",403);return;
+    }
+    Phones next=phones;
+    if(!next.enroll(mac,token.c_str(),recover)){answer("Limite de administradores atingido",409);return;}
+    go(PAIR);savePhones(next);return;
+  }
+  int me=currentAdmin();
+  if(me<0){answer("Apenas administradores",403);return;}
+  if(action=="limits"){
+    String roles=web.arg("slots");
+    Phones next=phones;
+    if(value!=String(v)||roles!=String(roles.toInt())||
+       !next.configure(v,roles.toInt(),WiFi.softAPgetStationNum())){
+      answer("Confira os limites, conexões e administradores cadastrados",409);return;
+    }
+    savePhones(next);return;
+  }
+  if(action=="revoke"){
+    Phones next=phones;
+    uint64_t other=strtoull(value.c_str(),nullptr,16);
+    if(value!=phoneId(other)||!next.revoke(me,other)){answer("Administrador inválido",409);return;}
+    savePhones(next);return;
+  }
   if(action=="scan"){
     if(joining||scanning){answer("Wi-Fi ocupado",409);return;}
     WiFi.scanDelete();
@@ -91,8 +186,12 @@ void control(){
     answer("Mantenha a placa imóvel");return;
   }
   if(value!=String(v)||v<0){answer("Valor inválido",400);return;}
-  if((action=="rot" || action=="align") && liquidLocked()){
-    answer("Saia de Líquido para mudar a orientação",409);return;
+  if(action=="pilot" && v<=1 && mapActive()){
+    pilotMode(v!=0);
+    answer(v?"Demonstração":"Direção manual");return;
+  }
+  if((action=="rot" || action=="align") && (liquidLocked()||mapActive())){
+    answer("Saia do efeito para mudar a orientação",409);return;
   }
   if(action=="align"){
     if(!alignTop()){answer("Mantenha a placa em pé e estável",409);return;}
@@ -101,7 +200,7 @@ void control(){
   if(action=="rot"&&v<=4){
     rotateTo(v);
   }
-  else if(action=="style"&&v<STYLE_COUNT){selectEffect(v);answer("Salvo. B1 no QR ou B2 no efeito");return;}
+  else if(action=="style"&&v<STYLE_COUNT){selectEffect(v);answer("Salvo. Use o rosa na tela inicial");return;}
   else if(action=="input"&&v<16&&web.arg("verified")=="1"){
     if(!inputs.enable(v,web.arg("on")=="1")){answer("Entrada indisponível",409);return;}
   }else{answer("Opção inválida",400);return;}
@@ -111,18 +210,26 @@ void startNetwork(){
   WiFi.persistent(false);WiFi.mode(WIFI_AP_STA);WiFi.setAutoReconnect(false);
   char suffix[16];snprintf(suffix,sizeof(suffix),"Twister-%02X%02X",uint8_t(ESP.getEfuseMac()>>32),uint8_t(ESP.getEfuseMac()>>40));
   apName=suffix;apKey=secret("access",12);lanKey=secret("lan",20);
-  bool ok=WiFi.softAP(apName.c_str(),apKey.c_str());
+  Phones stored;
+  if(prefs.getBytesLength("phones24")==sizeof stored &&
+     prefs.getBytes("phones24",&stored,sizeof stored)==sizeof stored &&
+     stored.configure(stored.limit,stored.slots,0))phones=stored;
+  bool ok=WiFi.softAP(apName.c_str(),apKey.c_str(),1,0,phones.limit);
   Serial.printf("AP %s %s\n",apName.c_str(),ok?"OK":"FALHOU");
   dns.start(53,"*",WiFi.softAPIP());
-  const char* headers[]={"X-Twister"};web.collectHeaders(headers,1);
+  const char* headers[]={"X-Twister","X-Phone"};web.collectHeaders(headers,2);
   web.on("/",HTTP_GET,[]{
     web.sendHeader("Cache-Control","no-store");web.sendHeader("X-Frame-Options","DENY");
     web.send_P(200,"text/html; charset=utf-8",portal);
   });
   web.on("/api/status",HTTP_GET,[]{
-    if(allowed()){String s;statusJson(s);web.send(200,"application/json",s);}
+    if(allowed()){String s;statusJson(s,currentAdmin());web.send(200,"application/json",s);}
   });
-  web.on("/api/networks",HTTP_GET,[]{if(allowed())web.send(200,"application/json",scanResult);});
+  web.on("/api/networks",HTTP_GET,[]{
+    if(!allowed())return;
+    if(currentAdmin()<0){answer("Apenas administradores",403);return;}
+    web.send(200,"application/json",scanResult);
+  });
   web.on("/api/set",HTTP_POST,control);
   web.onNotFound([]{
     if(!localAP()){answer("404",404);return;}

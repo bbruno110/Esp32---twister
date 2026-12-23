@@ -50,17 +50,6 @@ struct Liquid {
     if(burst)return;
     if(count==capacity){
       burst=true;age=0;
-      // A frente de ruptura começa no alto à direita. Gotas vizinhas saem
-      // em leques, com velocidades diferentes no centro e na periferia.
-      for(int i=0;i<count;i++){
-        Drop &p=drops[i];
-        float a=atan2f(p.y,p.x);
-        float speed=92+42*sinf(5*a)+26*cosf(9*a)+float(i*29%61);
-        float fan=.17f*sinf(6*a);
-        p.vx=cosf(a+fan)*speed+24;
-        p.vy=sinf(a+fan)*speed-72;
-        x0[i]=.0016f*(92-p.x+p.y);
-      }
       return;
     }
     if(!ready)seed();
@@ -74,12 +63,30 @@ struct Liquid {
     agitation=1;
   }
 
+  bool broken()const{return burst && age>=rupture;}
+  void release(){
+    // Um impulso radial com frentes irregulares. Mantém a posição de cada gota.
+    for(int i=0;i<count;i++){
+      Drop &p=drops[i];
+      float a=atan2f(p.y,p.x);
+      float speed=1.45f+.65f*sinf(5*a)+.5f*cosf(9*a)+float(i*29%61)*.024f;
+      float fan=.22f*sinf(6*a);
+      p.vx+=cosf(a+fan)*speed+.32f;
+      p.vy+=sinf(a+fan)*speed-.65f;
+    }
+    agitation=1;
+  }
   void simulate(float gx,float gy,float spin){
+    bool free=broken();
+    float fill=fmaxf(0.f,(count-288)/144.f);
+    float push=burst?fminf(1,age/rupture):0;
+    float bound=wall+push*2;
 
     memset(head,-1,sizeof(head));
-    float drift=flat*.014f,wx=cosf(wave),wy=sinf(wave);
-    float drag=.995f-.014f*flat;
+    float drift=(free?0:flat)*.014f,wx=cosf(wave),wy=sinf(wave);
+    float drag=free?.993f:.995f-.014f*flat;
     float separation=diameter+2.f*flat*(capacity-count)/(capacity-initial);
+    separation=free?4.05f+2.3f*fmaxf(0,1-3*(age-rupture)):separation+.46f*fill+.22f*push;
     for(int i=0;i<count;i++){
       Drop &p=drops[i];
       x0[i]=p.x;y0[i]=p.y;
@@ -93,7 +100,7 @@ struct Liquid {
         for(int c=row-1;c<=row+1;c++)for(int j=head[c];j>=0;j=next[j]){
           Drop &q=drops[j];
           float dx=p.x-q.x,dy=p.y-q.y,d2=dx*dx+dy*dy;
-          if(d2>=72.25f)continue;
+          if(d2>=72.25f || (free && d2>separation*separation))continue;
           if(d2<.0001f){dx=.01f;dy=0;d2=.0001f;}
           float dist=sqrtf(d2);
           // Pressão quando há sobreposição, coesão fraca e viscosidade no contato.
@@ -109,10 +116,14 @@ struct Liquid {
       Drop &p=drops[i];
       float vx=p.x-x0[i]+spin*y0[i],vy=p.y-y0[i]-spin*x0[i];
       float rr=p.x*p.x+p.y*p.y;
-      if(rr>wall*wall){
-        float s=wall/sqrtf(rr);
+      if(free){
+        float bounce=.38f+.42f*agitation;
+        if(fabsf(p.x)>68){p.x=copysignf(68,p.x);if(p.x*vx>0)vx*=-bounce;}
+        if(fabsf(p.y)>68){p.y=copysignf(68,p.y);if(p.y*vy>0)vy*=-bounce;}
+      }else if(rr>bound*bound){
+        float s=bound/sqrtf(rr);
         p.x*=s;p.y*=s;
-        float bounce=(1.24f+.25f*agitation+.22f*flat)*fmaxf(0,vx*p.x+vy*p.y)/(wall*wall);
+        float bounce=(1.24f+.25f*agitation+.22f*flat)*fmaxf(0,vx*p.x+vy*p.y)/(bound*bound);
         vx-=bounce*p.x;vy-=bounce*p.y;
       }
       float v2=vx*vx+vy*vy, scale=v2>12.25f?3.5f/sqrtf(v2):1;
@@ -132,7 +143,7 @@ struct Liquid {
     }
   }
   void step(float dt,float ax,float ay,float gz,int mount,int rot,bool sensor,float az=0){
-    if(burst){age+=dt;if(age>5+turn)age-=turn;return;}
+
     dt=fminf(dt,.05f);
     float rate=sensor && fabsf(gz)>3 ? gz*(quarter/90) : 0;
     rate=fminf(4.5f,fmaxf(-4.5f,rate));
@@ -170,10 +181,21 @@ struct Liquid {
       cooldown=.18f;
     }
     float down=gravity*.085f;
+    if(!broken())down*=1-.82f*fmaxf(0,(count-288)/144.f);
+    else if(flat>0){
+      // Mesmo sobre a mesa há um fundo. A inclinação desloca a água nas laterais.
+      sn*=1-flat;cs=cs*(1-flat)+flat;
+      down+=.076f*flat;
+    }
     accumulated+=dt;
     while(accumulated>=1.f/120){
       // Duas ondas laterais mantêm o balanço sem mudar a orientação medida.
       // Na mesa a gravidade simulada é menor, então o ciclo é mais lento.
+      if(burst){
+        bool closed=!broken();
+        age=fminf(60,age+1.f/120);
+        if(closed&&broken())release();
+      }
       float speed=inclined?1.f:.72f;
       wave+=speed*4.6f/120;
       ripple+=speed*7.8f/120;
@@ -197,37 +219,9 @@ struct Liquid {
     for(int j=0;j<=n;j++)bead(out,x+(u-x)*j/n,y+(v-y)*j/n,width,color);
   }
 
-  void renderBurst(uint16_t *out) const {
-    float t=age-rupture;
-    float stress=fminf(1.f,age/rupture);
-    float shake=stress*stress;
-    int cx=mid+int(2.3f*shake*sinf(age*54));
-    int cy=mid+int(2.f*shake*cosf(age*46));
-    int r=radius+int(stress*2.5f+1.6f*sinf(12*age+7*age*age));
-    // A borda estica primeiro junto à falha. O líquido ocupa os vazios.
-    constexpr uint16_t shades[]={0x5FFF,0x3FFF,0x271F,0x163F,0x0D7F,0x0C9F,0x145C,0x1B79,0x2237};
-    if(t<0){
-      int strain=int(45*shake);
-      for(int y=0;y<size;y++)for(int x=0;x<size;x++){
-        int u=x-cx,v=y-cy,d=u*u+v*v;
-        int bulge=u-v-65;
-        int edge=r*r+(bulge>0?bulge*strain:0);
-        int depth=edge-d;
-        uint16_t c=0x0862;
-        if(depth>=0){
-          int band=(v+75)/17;
-          c=shades[band>8?8:band];
-          if(depth<420)c=0x3FBF;
-          if(depth<130)c=0xEFFF;
-          if(u< -18 && v< -18 && depth>700 && depth<1080)c=0xCFFF;
-        }else if(depth> -300)c=age<.6f?0xFC28:0xFA69;
-        out[y*size+x]=c;
-      }
-      for(int i=0;i<count;i+=4){
-        const Drop &p=drops[i];
-        int x=cx+int(p.x),y=cy+int(p.y)-int(3*sinf(age*6+i));
-        bead(out,x,y,i%16==0?1:0,0x977F);
-      }
+  void fracture(uint16_t *out)const{
+    float stress=age/rupture;
+    int cx=mid,cy=mid;
       // Fissuras ramificadas a partir do mesmo ponto, seguidas pelo vazamento.
       constexpr int paths[][8]={{0,0,-18,8,-13,15,-42,27},{-18,8,-35,4,-39,9,-59,6},
         {-13,15,-5,36,-11,40,-6,59},{-42,27,-37,38,-48,41,-52,55}};
@@ -246,33 +240,9 @@ struct Liquid {
         int x=ox+int((14+i%5*6)*f),y=oy-int((33-i%6*5)*f);
         bead(out,x,y,1+i%3,0x5FFF);bead(out,x-1,y-1,0,0xFFFF);
       }
-      return;
-    }
-    // As mesmas gotas ficam livres. O jato se abre, cai e forma uma poça.
-    memset(out,0,size*size*sizeof(uint16_t));
-    if(t<2.2f)for(int i=0;i<count;i++){
-      const Drop &p=drops[i];
-      float dt=fmaxf(0,t-x0[i]);
-      int x=mid+int(p.x+p.vx*dt),y=mid+int(p.y+p.vy*dt+203*dt*dt);
-      int rad=dt<.09f?5:dt<.26f?4:dt<.48f?3:1+(i%3);
-      if(x< -rad || x>=size+rad || y>=size+rad || y< -rad)continue;
-      for(int j=-rad;j<=rad;j++)for(int k=-rad;k<=rad;k++){
-        int d=rad*rad-j*j-k*k;
-        if(d>0 && unsigned(x+k)<size && unsigned(y+j)<size)
-          out[(y+j)*size+x+k]+=d*12;
-      }
-    }
-    int level=size+9-int(29*fminf(1,t*1.45f));
-    for(int x=0;x<size;x++){
-      int top=level+int((2+6*fmaxf(0,1-t))*sinf(.105f*x+age*6)+2*cosf(.17f*x-age*4));
-      for(int y=0;y<size;y++){
-        uint16_t &c=out[y*size+x];
-        int density=c;
-        if(y>=top && density<14)c=y<top+2?0xCFFF:y<top+6?0x273F:shades[4+(y-top)/9];
-        else c=density<10?0x0862:density<42?0xCFFF:density<85?0x4FFF:shades[y/17];
-      }
-    }
-    // Fragmentos curvos do invólucro e gotas presas ao vidro.
+  }
+  void shards(uint16_t *out)const{
+    float t=age-rupture;
     if(t<.14f){
       int slip=int(130*t);
       streak(out,127+slip,17-slip,110+slip,25-slip,1,0xEFFF);
@@ -290,24 +260,24 @@ struct Liquid {
       streak(out,x-u,y+v,x+u,y-v,1,0x55FE);
       streak(out,x-u,y+v-1,x+u,y-v-1,0,0xEFFF);
     }
-    if(t>.18f)for(int i=0;i<31;i++){
-      int x=5+(i*79+i*i*3)%134,y=7+(i*31+i*i*7)%97;
-      int rad=1+i%4;
-      y+=int(5*sinf(age*2+i));
-      bead(out,x,y,rad,0x0CBC);bead(out,x-1,y-1,rad/2,0x46FF);
-      bead(out,x-1,y-1,0,0xFFFF);
-    }
   }
 
   void render(uint16_t *out,float t) const {
     // O próprio canvas acumula densidade. Gotas próximas se fundem e as
     // que se desprendem continuam visíveis, com reflexos individuais.
-    if(burst){renderBurst(out);return;}
+    bool free=broken();
+    float pressure=burst?fminf(1,age/rupture):0;
     memset(out,0,size*size*sizeof(uint16_t));
     for(int n=0;n<count;n++){
       const Drop &p=drops[n];
       int x=int((p.x+mid)*2+.5f),y=int((p.y+mid)*2+.5f);
       const auto &spot=kernel[(x&1)+2*(y&1)];
+      if(free){
+        int u=(x>>1)-5,v=(y>>1)-5;
+        for(int j=0;j<11;j++)if(unsigned(v+j)<size)
+          for(int i=0;i<11;i++)if(unsigned(u+i)<size)out[(v+j)*size+u+i]+=spot[j][i];
+        continue;
+      }
       uint16_t *dst=out+((y>>1)-5)*size+(x>>1)-5;
       for(int j=0;j<11;j++)for(int i=0;i<11;i++)dst[j*size+i]+=spot[j][i];
     }
@@ -316,15 +286,19 @@ struct Liquid {
       0x0C39,0x0B98,0x0AF7,0x0A76,0x1235,0x11F4,0x11B3,0x1172
     };
     int dx=lroundf(cosf(angle)*256),dy=lroundf(sinf(angle)*256);
-    int rim=radius+3;
+    int inner=radius+int(pressure*2.5f);
+    int rim=inner+3;
     if(count==capacity)rim+=lroundf(1.45f*sinf(t*turn*4));
+    if(rim>71)rim=71;
     for(int y=-mid;y<mid;y++){
       int v=mid*dy+y*dx;
       for(int x=-mid;x<mid;x++,v-=dy){
         int rr=x*x+y*y;
         uint16_t &pixel=out[(y+mid)*size+x+mid];
         int density=pixel;
-        if(rr<=radius*radius){
+        if(free){
+          pixel=density<30?0x0862:density<95?0xCFFF:density<160?0x47FF:water[(y+mid)/9];
+        }else if(rr<=inner*inner){
           if(density<99)pixel=density<30?0x10AC:density<65?0x1391:0xAFFF;
           else{
             int shade=((v>>8)+12)/6+(density>235);
@@ -333,7 +307,7 @@ struct Liquid {
           if(rr>(radius-7)*(radius-7) && rr<(radius-4)*(radius-4)
              && x< -20 && y< -20)pixel=0xA71E;
         }else if(rr<=rim*rim){
-          pixel=rr<=(radius+1)*(radius+1) ? (count==capacity?0xFF47:0x87FF) : (count==capacity?0xFA6C:0x525D);
+          pixel=rr<=(inner+1)*(inner+1) ? (count==capacity?0xFF47:0x87FF) : (count==capacity?0xFA6C:0x525D);
         }else pixel=0x0862;
       }
     }
@@ -341,11 +315,18 @@ struct Liquid {
       const Drop &p=drops[i];
       int x=int(p.x+mid+.5f),y=int(p.y+mid+.5f);
       uint16_t *dot=out+(y-2)*size+x-2;
+      if(free){
+        bead(out,x-1,y-1,0,i%4?0x45DE:0xDFFF);
+        if(i%3==0)bead(out,x,y,0,0x1C5B);
+        continue;
+      }
       bool glint=(int(t*24)+i*13)%12<2;
       dot[1]=glint?0xDFFF:0x47DE;
       dot[size]=glint?0x97FF:0x35DA;
       if(i%5==0 || glint)dot[0]=0x87FF;
     }
+    if(free)shards(out);
+    else if(burst)fracture(out);
   }
 };
 

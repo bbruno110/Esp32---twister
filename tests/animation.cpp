@@ -2,6 +2,7 @@
 #include "../TwisterS3/Liquid.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 
 int main(){
   FrameClock clock;
@@ -118,6 +119,16 @@ int main(){
     assert(memcmp(expected,display,sizeof(display))==0);
   }
   updates.update(expected,false,[](int,int,int,int,uint16_t*){assert(false);});
+  // Mesmo em pé a esfera cheia deve ter menos de 2% de ar antes da ruptura.
+  water.reset();
+  for(int batch=0;batch<=6;batch++){
+    if(batch)water.add();
+    for(int j=0;j<65;j++)water.step(1.f/60,0,1,0,0,0,true);
+  }
+  water.render(pixels,0);
+  int air=0;
+  for(auto c:pixels)air+=c==0x10AC;
+  assert(!water.burst && air<280);
   // A água ocupa o centro sob pressão e depois escoa para o fundo.
   water.reset();
   for(int i=0;i<7;i++)water.add();
@@ -134,6 +145,16 @@ int main(){
     if(i>180)assert(top<1600 && pool>1450);
   }
   assert(water.burst);
+  // As gotas continuam livres e acompanham mudanças de lado após a quebra.
+  for(int sign:{-1,1}){
+    for(int i=0;i<180;i++)water.step(1.f/60,sign,0,0,0,0,true);
+    float center=0;
+    for(auto &p:water.drops){
+      assert(fabsf(p.x)<=68 && fabsf(p.y)<=68);
+      center+=p.x/water.count;
+    }
+    assert(-sign*center>30);
+  }
   water.reset();
   assert(!water.burst && water.count==Liquid::initial);
   puts("OK: loop, FPS, atraso, montagem, gravidade, giro plano, particulas e atualizacao parcial.");

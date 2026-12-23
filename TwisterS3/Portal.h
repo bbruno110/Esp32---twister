@@ -29,11 +29,16 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 .effect{display:flex;align-items:center;gap:14px;margin-top:10px;width:100%;text-align:left;padding:11px}.effect svg{width:82px;background:#0c1014;border-radius:9px}.effect span{flex:1}.effect small{display:block;margin-top:4px;font-weight:400}
 .selected{border-color:var(--hi);color:var(--hi);background:#202b20}.quarters{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:16px}.quarters button{padding:10px 4px}
 .signal{padding:13px 0;border-top:1px solid var(--line)}.signal button{display:block;font-size:13px;padding:6px 10px;min-height:38px}.signal small{display:block;margin:5px 0}.signal output{text-align:right;line-height:1.6}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:14px;background:#e4f1fc;color:#10161b;width:max-content;max-width:90%;box-shadow:0 6px 24px #0009;z-index:3}
+#keys{position:fixed;bottom:0;left:0;right:0;max-width:660px;margin:auto;display:flex;gap:6px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:var(--bg);z-index:2}
+#keys span{flex:1;border-radius:9px;padding:6px 0;background:#1a232c;text-align:center;color:var(--key);font:700 13px system-ui}
+#keys span.on{color:#0c1014;background:var(--key)}
+#keys small{display:block;color:inherit;font:600 11px system-ui}
+#toast{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:14px;background:#e4f1fc;color:#10161b;width:max-content;max-width:90%;box-shadow:0 6px 24px #0009;z-index:3}
 [hidden]{display:none!important}progress{width:100%;accent-color:var(--hi)}footer{text-align:center;color:#80909b;font-size:12px;padding:14px 0}
 </style></head>
 <body><header><strong><i>///</i> TWISTER</strong><span class="tag" id="badge">Iniciando</span></header>
 <nav><button>Painel</button><button>Tela</button><button>16 vias</button><button class="active">Wi-Fi</button></nav>
+<aside id="keys" aria-label="Botões físicos do painel"><span id="key2" style="--key:#ff6262">B3<small></small></span><span id="key1" style="--key:#52ec98">B2<small></small></span><span id="key0" style="--key:#ff83bc">B1<small></small></span></aside>
 <main>
 <article hidden><h1>Instrumentos</h1>
 <section><div class="head"><h2>Setas</h2><small>PC817 · EVENTOS</small></div><p>Contagem desde a partida do ESP.</p>
@@ -44,8 +49,9 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <div class="row"><b id="calText"></b><button id="cal" onclick="send('cal')">Calibrar</button></div><progress hidden id="bar" max="200"></progress></section>
 <button class="primary" onclick="tab(2)">Ver as 16 vias</button></article>
 <article hidden><h1>Tela do painel</h1>
-<section><div class="head"><h2>Animações</h2><output id="fps">Meta de 60 fps</output></div><p>Escolha o efeito e aperte B1 no QR inicial. Durante a animação, B2 avança ou abre a seleção salva.</p>
+<section><div class="head"><h2>Animações</h2><output id="fps">Meta de 60 fps</output></div><p>Escolha um efeito e pressione o rosa no início. Verde avança, vermelho volta e rosa sai. Para avançar, segure por 0,8 s o vermelho no Líquido ou o verde no mapa automático.</p>
 <p class="fine" id="nowPlaying" hidden></p>
+<div id="drive" hidden><p>A seta azul acompanha a inclinação. A seta amarela indica a saída escolhida para a próxima esquina. B2 acelera e B3 freia até engatar a ré. Em ré, B2 freia e volta a avançar. Rosa retoma a demonstração. Outro toque volta ao início. Segure rosa por 2 s para alternar 2D e 2,5D.</p><p>🔴 Mercado · 🟢 Posto · ⚪ Casa · 🔵 Hospital</p><button id="pilot" onclick="send('pilot',data.pilot?0:1)">Demonstração</button></div>
 <div id="styles"></div></section>
 <section><div class="head"><h2>Orientação</h2><output id="angle">—</output></div>
 <p>Gire a base e mantenha a posição por meio segundo. Escolha um ângulo para travar a imagem.</p>
@@ -55,7 +61,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <details><summary>Corrigir o topo da tela</summary>
 <p>Com a base em pé, escolha um ângulo fixo que deixe o texto legível. Aguarde meio segundo e salve esta posição como topo.</p>
 <button id="align" disabled onclick="send('align')">Salvar topo e ativar automática</button></details></section>
-<section><h2>Atalhos</h2><p>B1 troca a tela. B2 executa a ação ou avança o efeito. Em Líquido, B3 adiciona água e aumenta a pressão até a esfera romper. Segure B3 por 2 segundos para reiniciar.</p>
+<section><h2>Atalhos</h2><p>No início, verde abre a calibração e vermelho confirma a medição. Rosa volta ao início e abre as animações. Em Líquido, toque no verde para adicionar água ou segure por 2 s para reiniciar. Toque no vermelho para voltar ou segure por 0,8 s para avançar.</p>
 <p>Em Líquido, a tela fica fixa. Incline ou gire a base para espalhar as gotas. O contador mede os quadros enviados ao LCD a cada segundo.</p></section></article>
 <article hidden><h1>Mapa das 16 vias</h1>
 <section><h2>Leitura em bancada</h2><p>As etiquetas seguem o desenho V12. Funções e polaridades da moto ainda precisam de confirmação. Nunca ligue o chicote direto ao ESP.</p>
@@ -67,9 +73,23 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <output id="converted">—</output></section>
 <button class="primary" id="download">Exportar leitura JSON</button></article>
 <article><h1>Conexão</h1>
+<section id="phones" hidden>
+<div class="head"><h2>Celulares</h2><output id="role"></output></div>
+<p id="usage"></p>
+<div id="guest" hidden>
+<p>Visitantes podem acompanhar as leituras. Para administrar, abra este endereço no navegador normal do celular. No início do painel, segure o vermelho por 0,8 s e toque no verde.</p>
+<form id="enroll"><label>Código da tela<input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" placeholder="6 dígitos"></label>
+<details><summary>Perdi o acesso de administrador</summary><p>Na tela do QR aberta pelo vermelho, segure o verde por 5 s até aparecer TROCAR ADMINS. Use o novo código e marque abaixo para substituir todos os administradores por este aparelho.</p>
+<label><input type="checkbox" id="replace">Remover os administradores anteriores</label></details>
+<button class="primary">Cadastrar este celular</button></form></div>
+<div id="manage" hidden>
+<form id="limits"><div class="grid"><label>Conexões simultâneas<select id="limit"></select></label><label>Administradores<select id="slots"></select></label></div>
+<button class="primary">Salvar limites</button></form>
+<p class="fine">Para incluir outro administrador, reserve uma vaga e use o código da tela no outro celular. Mudar o limite de conexões pode interromper o Wi-Fi por alguns segundos.</p>
+<div id="admins"></div></div></section>
 <section><div class="head"><h2 id="ssidName">Twister S3</h2><small>2,4 GHz</small></div><p id="netText">Consultando o painel…</p>
 <div class="row"><button onclick="tab(0)">Ver painel →</button><button class="ghost" id="forget">Esquecer rede</button></div></section>
-<section id="setup"><div class="head"><h2>Configurar Wi-Fi</h2><button id="scan">Buscar redes</button></div>
+<section id="setup" hidden><div class="head"><h2>Configurar Wi-Fi</h2><button id="scan">Buscar redes</button></div>
 <form id="join"><label id="list">Redes disponíveis<select id="networks"><option value="">Toque em Buscar redes</option></select></label>
 <label><input type="checkbox" id="hidden">Rede oculta ou inserir nome</label>
 <label id="manual" hidden>Nome da rede (SSID)<input id="ssid" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
@@ -78,12 +98,66 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <p class="fine">O celular pode indicar “sem internet”. Permaneça na rede do ESP. Se a conexão cair ao trocar de canal, leia o QR novamente.</p></section>
 <section id="lan" hidden>Para alterar a rede, conecte o celular ao Wi-Fi do ESP usando o QR inicial.</section>
 </article>
-<footer id="foot">TWISTER S3 · V18 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
+<footer id="foot">TWISTER S3 · V26 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
 const key=location.hash.slice(1);
 const direct=location.hostname==='192.168.4.1';
 const tabs=[...document.querySelectorAll('nav button')];
+let phone='',limitsShown='',listShown='';
+if(direct){
+ try{
+  phone=localStorage.getItem('twister24')||'';
+  if(!/^[a-f0-9]{32}$/.test(phone)){
+   phone=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+   localStorage.setItem('twister24',phone)
+  }
+ }catch{phone=''}
+}
+for(let i=1;i<=4;i++)$('limit').add(new Option(i,i));
+function roles(n){
+ $('slots').replaceChildren();
+ for(let i=1;i<=+$('limit').value;i++)$('slots').add(new Option(i,i));
+ $('slots').value=Math.min(n,+$('limit').value)
+}
+$('limit').onchange=()=>roles(+$('slots').value);
+$('limits').onsubmit=async e=>{
+ e.preventDefault();await send('limits',$('limit').value,{slots:$('slots').value})
+};
+$('enroll').onsubmit=async e=>{
+ e.preventDefault();
+ if(!phone){toast('Abra no navegador com armazenamento local ativo');return}
+ const replace=+$('replace').checked;
+ if(replace&&!confirm('Substituir todos os administradores por este aparelho?'))return;
+ if(await send('pair',$('pin').value,{replace}))$('enroll').reset()
+};
+function showPhones(d){
+ $('phones').hidden=!direct;
+ $('role').textContent=d.admin?'Administrador':'Visitante';
+ $('usage').textContent=d.clients+' de '+d.limit+' conectados · '+d.registered+' de '+d.slots+' administradores';
+ $('guest').hidden=d.admin;$('manage').hidden=!d.admin;
+ $('setup').hidden=$('forget').hidden=!d.admin;
+ if(!d.admin){
+  $('admins').replaceChildren();listShown=limitsShown='';waiting=false;return
+ }
+ const limits=d.limit+'/'+d.slots;
+ if(limitsShown!==limits){
+  limitsShown=limits;$('limit').value=d.limit;roles(d.slots)
+ }
+ const list=d.self+d.admins.join();
+ if(list===listShown)return;
+ listShown=list;$('admins').replaceChildren();
+ for(const id of d.admins){
+  const row=document.createElement('div');row.className='row signal';
+  row.textContent=(id===d.self?'Este celular':'Admin')+' · '+id.slice(-6);
+  if(id!==d.self){
+   const b=document.createElement('button');b.textContent='Remover';
+   b.onclick=()=>{if(confirm('Retirar o acesso de administrador deste aparelho?'))send('revoke',id)};
+   row.append(b)
+  }
+  $('admins').append(row)
+ }
+}
 let data,timeout,waiting=false,first=true;
 function tab(n){
  tabs.forEach((b,i)=>{b.classList.toggle('active',i===n);document.querySelectorAll('article')[i].hidden=i!==n});
@@ -96,6 +170,7 @@ function toast(msg){
 }
 async function api(path,args){
  const options={headers:{'X-Twister':key||'ap'},cache:'no-store'};
+ if(phone)options.headers['X-Phone']=phone;
  if(args){options.method='POST';options.body=new URLSearchParams(args)}
  const r=await fetch('/api/'+path,options);
  if(!r.ok)throw Error(await r.text());
@@ -111,10 +186,11 @@ const art=[
  '<circle cx="42" cy="23" r="13" stroke="none" fill="#ff885a"/><path d="M10 36H74M10 42H74M10 50H74M42 36L20 54M42 36L64 54"/>',
  '<circle cx="42" cy="29" r="22" stroke="#63aacd"/><path d="M20 30 Q30 36 42 29 T64 28 A22 22 0 0 1 20 30" fill="#087dca" stroke="#6ee9e1"/><circle cx="47" cy="38" r="3" stroke="white"/><circle cx="35" cy="42" r="1" stroke="white"/>',
  '<path d="M16 29L29 7H55L68 29L55 51H29ZM27 26L37 15L52 18L57 32L47 43L32 40Z"/><circle cx="42" cy="29" r="5" stroke="#63aacd"/>',
- '<circle cx="42" cy="29" r="22" stroke="#63aacd"/><circle cx="42" cy="29" r="12" stroke="#63aacd"/><path d="M42 29V7Q55 7 61 18Z" fill="#377953"/><circle cx="31" cy="38" r="2" stroke="#ff885a"/>'
+ '<circle cx="42" cy="29" r="22" stroke="#63aacd"/><circle cx="42" cy="29" r="12" stroke="#63aacd"/><path d="M42 29V7Q55 7 61 18Z" fill="#377953"/><circle cx="31" cy="38" r="2" stroke="#ff885a"/>',
+ '<rect x="13" y="4" width="58" height="50" rx="11" fill="#63aacd" fill-opacity=".14" stroke="none"/><path d="M23 21H61M32 8V47M54 10V48M20 37H62" stroke="#457281"/><path d="M29 47V36H42V26H55V10"/><path d="M42 20L34 38L42 34L50 38Z" fill="#2698ff" stroke="white"/><circle cx="55" cy="10" r="4" fill="#ffbc29"/>'
 ];
-const effects=['Redline','Órbita','Horizonte','Líquido','Túnel','Radar'];
-const descriptions=['Ponteiro esportivo','Anéis de luz','Estrada ao pôr do sol','90 gotas em movimento · tela fixa','Passagem por anéis de luz','Varredura com ecos'];
+const effects=['Redline','Órbita','Horizonte','Líquido','Túnel','Radar','Minimapa'];
+const descriptions=['Ponteiro esportivo','Anéis de luz','Estrada ao pôr do sol','144 a 432 gotas · tela fixa','Passagem por anéis de luz','Varredura com ecos','Dirija pelas ruas · A ↔ B'];
 effects.forEach((s,i)=>{
  let b=document.createElement('button');b.className='effect';
  b.innerHTML='<svg viewBox="0 0 84 58" fill="none" stroke="#beff56" stroke-width="2">'+art[i]+'</svg><span>'+s+'<small>'+descriptions[i]+'</small></span>▶';
@@ -154,12 +230,17 @@ function showChannels(d){
 }
 function render(d){
  data=d;
- if(first){tab(d.online||!direct?0:3);first=false}
- $('badge').textContent=d.online?'● Na rede':'● Local';
- $('foot').textContent=d.ap+' · V18 · '+d.uptime+' s';
+ for(let i=0;i<3;i++){
+  const key=$('key'+i);
+  key.querySelector('small').textContent=d.actions?.[i]||'—';
+  key.classList.toggle('on',!!d.buttons?.[i]||d.recent?.[i]===true);
+ }
+ if(first){tab(direct?3:0);first=false}
+ $('badge').textContent=direct?(d.admin?'● Admin':'● Visitante'):'● Leitura';
+ $('foot').textContent=d.ap+' · V26 · '+d.uptime+' s';
  $('netText').textContent=d.net+(d.ip?' · '+d.ip:'');
  $('ssidName').textContent=d.ssid||d.ap;
- $('forget').hidden=!direct;
+ showPhones(d);
  $('connect').disabled=$('scan').disabled=d.joining||d.scan;
  $('scan').textContent=d.scan?'Buscando…':'Buscar redes';
  ['lt','rt'].forEach((id,i)=>{
@@ -176,13 +257,22 @@ function render(d){
  $('fps').textContent=!d.playing?'Meta de 60 fps':d.fps?d.fps.toFixed(1).replace('.',',')+' fps':'Medindo…';
  $('nowPlaying').hidden=!d.playing;
  $('nowPlaying').textContent='Em loop · '+effects[d.activeStyle]+(d.activeStyle===3&&!d.imu?' · Sem sensor':'');
- $('angle').textContent=d.rot*90+'° · '+(d.rotationLocked?'Líquido':d.autoRot?'Auto':'Fixa');
+ $('drive').hidden=!(d.playing&&d.activeStyle===6);
+ if(!$('drive').hidden){
+   $('pilot').textContent=d.pilot?'Assumir direção':'Demonstração A ↔ B';
+   $('nowPlaying').textContent='Minimapa · '+(d.angled?'2,5D':'2D')+' · '+(d.pilot?'Auto':d.reverse?'Ré':'Manual')+' · '+d.simKph+' km/h · '+d.simMeters+' m até '+d.destination;
+ }
+ $('angle').textContent=d.rot*90+'° · '+(d.rotationLocked?effects[d.activeStyle]:d.autoRot?'Auto':'Fixa');
  $('autoRot').classList.toggle('selected',!!d.autoRot && !d.rotationLocked);
  for(const button of [$('autoRot'),...$('rot').children])button.disabled=!!d.rotationLocked;
  $('align').disabled=!!d.rotationLocked || !d.canAlign;
- $('rotInfo').textContent=d.rotationLocked?'Tela fixa durante o efeito Líquido. Ao sair, a orientação volta ao modo escolhido.':!d.imu?'Sensor ausente. A tela mantém o ângulo atual.':d.autoRot?'Na mesa, faça um giro de 90° e pare. Em pé, a tela segue a inclinação.':'Rotação bloqueada no ângulo escolhido.';
+ $('rotInfo').textContent=d.rotationLocked?'Tela fixa durante este efeito. Ao sair, a orientação volta ao modo escolhido.':!d.imu?'Sensor ausente. A tela mantém o ângulo atual.':d.autoRot?'Na mesa, faça um giro de 90° e pare. Em pé, a tela segue a inclinação.':'Rotação bloqueada no ângulo escolhido.';
  ['rot','styles'].forEach((k,j)=>[...$(k).children].forEach((b,i)=>b.classList.toggle('selected',i===(j?d.style:d.autoRot?-1:d.rot))));
- showChannels(d)
+ showChannels(d);
+ for(const b of document.querySelectorAll('#styles button,#channels button,#pilot')){
+  b.disabled=!d.admin
+ }
+ if(!d.admin)for(const b of document.querySelectorAll('#cal,#rot button,#autoRot,#align'))b.disabled=true;
 }
 async function poll(){
  try{
@@ -192,10 +282,10 @@ async function poll(){
    $('networks').options.length=0;$('networks').add(new Option(nets.length?'Escolha a rede':'Nenhuma rede encontrada',''));
    nets.forEach(n=>$('networks').add(new Option(n.name+' · '+n.rssi+' dBm'+(n.open?' · aberta':''),n.name)))
   }
- }catch(e){$('badge').textContent='Sem conexão';$('netText').textContent=e.message}
+ }catch(e){document.querySelectorAll('#keys span').forEach(k=>k.classList.remove('on'));$('badge').textContent='Sem conexão';$('netText').textContent=e.message}
  setTimeout(poll,650)
 }
-$('setup').hidden=!direct;$('lan').hidden=direct;
+$('lan').hidden=direct;
 $('scan').onclick=async()=>{if(await send('scan')){waiting=true;$('hidden').checked=false;$('hidden').onchange()}};
 $('hidden').onchange=()=>{$('manual').hidden=!$('hidden').checked;$('list').hidden=$('hidden').checked};
 $('show').onchange=()=>$('pass').type=$('show').checked?'text':'password';

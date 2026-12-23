@@ -4,20 +4,28 @@
 #include "qrcodegen.h"
 #include "FrameClock.h"
 #include "Liquid.h"
+#include "Minimap.h"
 #include "Orientation.h"
 
 Adafruit_ST7789 lcd(&SPI,10,9,8);
 constexpr uint16_t ink=0x0862, paper=0xFFFF, mint=0x4FD7, dim=0x9D15, orange=0xFC67, blue=0x4DBF;
 constexpr int AW=192, AH=108;
 GFXcanvas16 canvas(AW,AH);
-const char *const styles[]={"REDLINE","ORBITA","HORIZONTE","LIQUIDO","TUNEL","RADAR"};
+const char *const styles[]={"REDLINE","ORBITA","HORIZONTE","LIQUIDO","TUNEL","RADAR","MINIMAPA"};
 constexpr uint8_t STYLE_COUNT=sizeof(styles)/sizeof(styles[0]);
-constexpr uint8_t LIQUID_STYLE=3;
+constexpr uint8_t LIQUID_STYLE=3,MAP_STYLE=6;
+Minimap navMap;
+static_assert(Minimap::width==AW && Minimap::height/2<=AH);
 static_assert(Liquid::size*Liquid::size<=AW*AH);
 uint8_t mounting=TWISTER_MOUNT;
 uint8_t rotation=0, style=0;
 String apName,apKey,lanKey;
 int w,h;
+bool footerDirty=true;
+void clearPanel(){
+  lcd.fillScreen(ink);
+  footerDirty=true;
+}
 
 void center(Adafruit_GFX &g,int y,String msg,int size,uint16_t color){
   g.setTextSize(size); g.setTextColor(color); g.setTextWrap(false);
@@ -41,19 +49,19 @@ void showQR(bool lan){
   String payload=lan?"http://"+host+"/#"+lanKey:"WIFI:T:WPA;S:"+apName+";P:"+apKey+";;";
   static uint8_t work[qrcodegen_BUFFER_LEN_FOR_VERSION(6)],code[sizeof(work)];
   bool ok=qrcodegen_encodeText(payload.c_str(),work,code,qrcodegen_Ecc_MEDIUM,1,6,qrcodegen_Mask_AUTO,true);
-  lcd.fillScreen(ink);
+  clearPanel();
   line(8,lan?"PORTAL  /  LAN":apName,2,mint);
   if(ok){
-    int n=qrcodegen_getSize(code), scale=(h-68)/(n+8), sz=(n+8)*scale;
-    int x=(w-sz)/2, y=26+(h-68-sz)/2;
+    int n=qrcodegen_getSize(code), scale=(h-84)/(n+8), sz=(n+8)*scale;
+    int x=(w-sz)/2, y=26+(h-84-sz)/2;
     lcd.fillRect(x,y,sz,sz,paper);
     for(int row=0;row<n;row++)
       for(int col=0;col<n;col++) if(qrcodegen_getModule(code,col,row))
         lcd.fillRect(x+(col+4)*scale,y+(row+4)*scale,scale,scale,0);
     Serial.printf("QR %s %d modulos x %d px | http://%s/\n",lan?"LAN":"WiFi",n,scale,host.c_str());
   }
-  line(h-38,host,2);
-  line(h-16,lan?"B2  VOLTAR AO WI-FI":"SENHA  "+apKey+"   B2  PORTAL",1,dim);
+  line(h-57,host,2);
+  line(h-36,lan?"PORTAL LOCAL":"SENHA  "+apKey,1,dim);
 }
 // Only send the changing part of the frame. The canvas is rebuilt on each pass.
 void blit(int y,int left=0,int top=0,int width=AW,int height=AH){
@@ -71,9 +79,12 @@ FrameClock frameClock;
 Liquid liquid;
 LiquidUpdates liquidUpdates;
 bool liquidSensor=false,ruptured=false;
+bool mapActive(){return showingEffect && activeStyle==MAP_STYLE;}
+bool mapForward=false,mapReverse=false;
 bool liquidLocked(){return showingEffect && activeStyle==LIQUID_STYLE;}
 int effectHeight(){return activeStyle==LIQUID_STYLE ? Liquid::size : AH;}
 void effectHeader(bool full=true){
+  if(activeStyle==MAP_STYLE)return;
   auto &c=canvas;
   c.fillRect(full?0:96,0,full?AW:48,16,ink);
   c.setTextWrap(false);c.setTextSize(2);
@@ -96,27 +107,42 @@ void effectName(){
     ruptured=liquid.burst && liquid.age>=Liquid::rupture;
     String label=liquid.burst?(ruptured?"ROMPEU!":"SOB PRESSAO"):String(liquidSensor?"LIQUIDO  ":"SEM IMU  ")+level;
     line(y,label,2,liquid.burst||liquid.count==Liquid::capacity?orange:mint);
-    lcd.fillRect(0,h-17,w,12,ink);
-    line(h-16,liquid.burst?"B1 TELA  B2 PROX  B3 2s REINICIAR":
-      liquid.count==Liquid::capacity?"B1 TELA  B2 PROX  B3 +PRESSAO":
-      "B1 TELA  B2 PROX  B3 +AGUA",1,dim);
   }
   else line(y,styles[activeStyle],2,mint);
 }
 void effectLabels(){
-  lcd.fillScreen(ink);
+  clearPanel();
+  if(activeStyle==MAP_STYLE){
+    line((h-Minimap::height)/2-19,"SIM  /  B1 2s VISTA  /  B2 0.8s PROX",1,mint);
+    return;
+  }
   effectHeader();effectName();
-  if(!liquidLocked())line(h-16,"B1  TELA   B2  PROXIMO   B3  VOLTAR",1,dim);
+  if(liquidLocked())line((h-Liquid::size)/2-12,"B3 0.8s PROX  /  B2 2s RESET",1,dim);
 }
 void startSplash(uint8_t index){
   if(!canvas.getBuffer())return;
   activeStyle=index;showingEffect=true;
   if(liquidLocked())liquid.reset();
+  if(index==MAP_STYLE){
+    auto *memory=navMap.city;
+    if(!memory)memory=static_cast<uint8_t*>(ps_malloc(Minimap::side*Minimap::side));
+    navMap.build(memory,esp_random());
+    mapForward=mapReverse=false;navMap.automatic=true;
+  }
   frameClock=FrameClock{};
   effectLabels();
   frameClock.reset(esp_timer_get_time());
 }
 void paintEffect(float t,bool full){
+  if(activeStyle==MAP_STYLE){
+    if(!navMap.city){if(full)line(h/2-8,"SEM PSRAM",2,orange);return;}
+    constexpr int half=Minimap::height/2;
+    for(int top:{0,half}){
+      navMap.draw(canvas.getBuffer(),top);
+      blit((h-Minimap::height)/2+top,0,0,AW,half);
+    }
+    return;
+  }
   if(activeStyle==LIQUID_STYLE){
     if(liquidSensor!=(imu.addr!=0) || (liquid.burst && !ruptured && liquid.age>=Liquid::rupture))effectName();
     liquid.render(canvas.getBuffer(),t);
@@ -210,6 +236,10 @@ void animate(){
   if(!frameClock.due(esp_timer_get_time()))return;
   if(activeStyle==LIQUID_STYLE){
     liquid.step(frameClock.dt,imu.get(0),imu.get(1),imu.get(5),mounting,rotation,imu.addr && !imu.fails,imu.get(2));
+  }
+  if(activeStyle==MAP_STYLE){
+    float lateral=imu.fails?0:Minimap::lateral(imu.get(0),imu.get(1),mounting,rotation);
+    if(navMap.city)navMap.drive(frameClock.dt,mapForward,mapReverse,lateral,imu.addr!=0);
   }
   paintEffect(frameClock.phase,!frameClock.report);
   if(frameClock.sent(esp_timer_get_time())){
