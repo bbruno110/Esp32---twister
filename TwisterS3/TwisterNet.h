@@ -31,6 +31,9 @@ void statusJson(String &out){
   d["autoRot"]=autoRotate;d["canAlign"]=tilt.stable>=0;d["mount"]=mounting;
   d["showingEffect"]=showingEffect;d["activeStyle"]=activeStyle;
   d["rotationLocked"]=liquidLocked();
+  if(liquidLocked()){
+    d["drops"]=liquid.count;d["capacity"]=Liquid::capacity;d["burst"]=liquid.burst;
+  }
   d["page"]=int(page);d["fps"]=showingEffect?roundf(frameClock.fps*10)/10:0;d["uptime"]=millis()/1000;
   d["imu"]=imu.addr;d["cal"]=imu.result;d["samples"]=imu.samples;
   auto a=d["motion"].to<JsonArray>();
@@ -98,7 +101,7 @@ void control(){
   if(action=="rot"&&v<=4){
     rotateTo(v);
   }
-  else if(action=="style"&&v<STYLE_COUNT){selectEffect(v);answer("Salvo. Aperte B1 no painel");return;}
+  else if(action=="style"&&v<STYLE_COUNT){selectEffect(v);answer("Salvo. B1 no QR ou B2 no efeito");return;}
   else if(action=="input"&&v<16&&web.arg("verified")=="1"){
     if(!inputs.enable(v,web.arg("on")=="1")){answer("Entrada indisponível",409);return;}
   }else{answer("Opção inválida",400);return;}

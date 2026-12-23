@@ -44,7 +44,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <div class="row"><b id="calText"></b><button id="cal" onclick="send('cal')">Calibrar</button></div><progress hidden id="bar" max="200"></progress></section>
 <button class="primary" onclick="tab(2)">Ver as 16 vias</button></article>
 <article hidden><h1>Tela do painel</h1>
-<section><div class="head"><h2>Animações</h2><output id="fps">Meta de 60 fps</output></div><p>Toque para salvar e aperte B1 no painel para iniciar o loop. Use B1 para trocar ou B3 para voltar.</p>
+<section><div class="head"><h2>Animações</h2><output id="fps">Meta de 60 fps</output></div><p>Escolha o efeito e aperte B1 no QR inicial. Durante a animação, B2 avança ou abre a seleção salva.</p>
 <p class="fine" id="nowPlaying" hidden></p>
 <div id="styles"></div></section>
 <section><div class="head"><h2>Orientação</h2><output id="angle">—</output></div>
@@ -55,7 +55,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <details><summary>Corrigir o topo da tela</summary>
 <p>Com a base em pé, escolha um ângulo fixo que deixe o texto legível. Aguarde meio segundo e salve esta posição como topo.</p>
 <button id="align" disabled onclick="send('align')">Salvar topo e ativar automática</button></details></section>
-<section><h2>Atalhos</h2><p>B1 muda o efeito. B2 troca a tela. B3 confirma a ação. Segure B3 para voltar ao QR inicial.</p>
+<section><h2>Atalhos</h2><p>B1 troca a tela. B2 executa a ação ou avança o efeito. Em Líquido, B3 adiciona água e aumenta a pressão até a esfera romper. Segure B3 por 2 segundos para reiniciar.</p>
 <p>Em Líquido, a tela fica fixa. Incline ou gire a base para espalhar as gotas. O contador mede os quadros enviados ao LCD a cada segundo.</p></section></article>
 <article hidden><h1>Mapa das 16 vias</h1>
 <section><h2>Leitura em bancada</h2><p>As etiquetas seguem o desenho V12. Funções e polaridades da moto ainda precisam de confirmação. Nunca ligue o chicote direto ao ESP.</p>
@@ -78,7 +78,7 @@ label{display:block;color:#dce4eb;margin:15px 0;font-size:14px}
 <p class="fine">O celular pode indicar “sem internet”. Permaneça na rede do ESP. Se a conexão cair ao trocar de canal, leia o QR novamente.</p></section>
 <section id="lan" hidden>Para alterar a rede, conecte o celular ao Wi-Fi do ESP usando o QR inicial.</section>
 </article>
-<footer id="foot">TWISTER S3 · V16 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
+<footer id="foot">TWISTER S3 · V18 · BANCADA</footer></main><div id="toast" hidden role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
 const key=location.hash.slice(1);
@@ -156,7 +156,7 @@ function render(d){
  data=d;
  if(first){tab(d.online||!direct?0:3);first=false}
  $('badge').textContent=d.online?'● Na rede':'● Local';
- $('foot').textContent=d.ap+' · V16 · '+d.uptime+' s';
+ $('foot').textContent=d.ap+' · V18 · '+d.uptime+' s';
  $('netText').textContent=d.net+(d.ip?' · '+d.ip:'');
  $('ssidName').textContent=d.ssid||d.ap;
  $('forget').hidden=!direct;

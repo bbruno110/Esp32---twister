@@ -53,7 +53,7 @@ void showQR(bool lan){
     Serial.printf("QR %s %d modulos x %d px | http://%s/\n",lan?"LAN":"WiFi",n,scale,host.c_str());
   }
   line(h-38,host,2);
-  line(h-16,lan?"B3  VOLTAR AO WI-FI":"SENHA  "+apKey+"   B3  PORTAL",1,dim);
+  line(h-16,lan?"B2  VOLTAR AO WI-FI":"SENHA  "+apKey+"   B2  PORTAL",1,dim);
 }
 // Only send the changing part of the frame. The canvas is rebuilt on each pass.
 void blit(int y,int left=0,int top=0,int width=AW,int height=AH){
@@ -70,7 +70,7 @@ uint8_t activeStyle=0;
 FrameClock frameClock;
 Liquid liquid;
 LiquidUpdates liquidUpdates;
-bool liquidSensor=false;
+bool liquidSensor=false,ruptured=false;
 bool liquidLocked(){return showingEffect && activeStyle==LIQUID_STYLE;}
 int effectHeight(){return activeStyle==LIQUID_STYLE ? Liquid::size : AH;}
 void effectHeader(bool full=true){
@@ -91,13 +91,22 @@ void effectName(){
   int y=(h+effectHeight())/2+8;
   liquidSensor=imu.addr!=0;
   lcd.fillRect(0,y,w,16,ink);
-  if(activeStyle==LIQUID_STYLE && !liquidSensor)line(y,"LIQUIDO / SEM IMU",2,orange);
+  if(liquidLocked()){
+    String level=String(liquid.count*100/Liquid::capacity)+"%";
+    ruptured=liquid.burst && liquid.age>=Liquid::rupture;
+    String label=liquid.burst?(ruptured?"ROMPEU!":"SOB PRESSAO"):String(liquidSensor?"LIQUIDO  ":"SEM IMU  ")+level;
+    line(y,label,2,liquid.burst||liquid.count==Liquid::capacity?orange:mint);
+    lcd.fillRect(0,h-17,w,12,ink);
+    line(h-16,liquid.burst?"B1 TELA  B2 PROX  B3 2s REINICIAR":
+      liquid.count==Liquid::capacity?"B1 TELA  B2 PROX  B3 +PRESSAO":
+      "B1 TELA  B2 PROX  B3 +AGUA",1,dim);
+  }
   else line(y,styles[activeStyle],2,mint);
 }
 void effectLabels(){
   lcd.fillScreen(ink);
   effectHeader();effectName();
-  line(h-16,"B1  PROXIMO   B2  TELA   B3  VOLTAR",1,dim);
+  if(!liquidLocked())line(h-16,"B1  TELA   B2  PROXIMO   B3  VOLTAR",1,dim);
 }
 void startSplash(uint8_t index){
   if(!canvas.getBuffer())return;
@@ -109,7 +118,7 @@ void startSplash(uint8_t index){
 }
 void paintEffect(float t,bool full){
   if(activeStyle==LIQUID_STYLE){
-    if(liquidSensor!=(imu.addr!=0))effectName();
+    if(liquidSensor!=(imu.addr!=0) || (liquid.burst && !ruptured && liquid.age>=Liquid::rupture))effectName();
     liquid.render(canvas.getBuffer(),t);
     lcd.startWrite();
     liquidUpdates.update(canvas.getBuffer(),full,[](int x,int y,int width,int height,uint16_t *pixels){
@@ -200,7 +209,7 @@ void paintEffect(float t,bool full){
 void animate(){
   if(!frameClock.due(esp_timer_get_time()))return;
   if(activeStyle==LIQUID_STYLE){
-    liquid.step(frameClock.dt,imu.get(0),imu.get(1),imu.get(5),mounting,rotation,imu.addr && !imu.fails);
+    liquid.step(frameClock.dt,imu.get(0),imu.get(1),imu.get(5),mounting,rotation,imu.addr && !imu.fails,imu.get(2));
   }
   paintEffect(frameClock.phase,!frameClock.report);
   if(frameClock.sent(esp_timer_get_time())){

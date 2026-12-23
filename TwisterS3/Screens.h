@@ -4,6 +4,7 @@ enum Page{PAIR,DASH,CAL,ROTATE,PORTAL};
 Page page=PAIR;
 bool redraw=true,selectedPending=true;
 bool benchmarking=false;
+bool testingLiquid=false;
 uint32_t lastUI=0;
 OrientationFilter tilt;
 bool autoRotate=true;
@@ -54,15 +55,26 @@ void trackOrientation(){
   else if(step)applyOrientation((rotation+4+step)%4);
 }
 void press(int b,bool hold=false){
-  benchmarking=false;
+  benchmarking=testingLiquid=false;
   Serial.printf("B%d %s\n",b+1,hold?"longo":"curto");
-  if(hold){go(PAIR);return;}
   if(b==0){
-    if(!selectedPending)selectEffect((style+1)%STYLE_COUNT);
+    if(showingEffect)go(DASH);
+    else if(page==PAIR){selectedPending=false;startSplash(style);}
+    else go(Page((page+1)%5));
+    return;
+  }
+  if(b==2){
+    if(liquidLocked()){
+      if(hold)startSplash(LIQUID_STYLE);
+      else if(!liquid.burst){liquid.add();effectName();}
+    }else if(showingEffect&&!hold)go(page);
+    else go(PAIR);
+    return;
+  }
+  if(showingEffect){
+    if(!selectedPending)selectEffect((activeStyle+1)%STYLE_COUNT);
     selectedPending=false;startSplash(style);return;
   }
-  if(b==1){go(Page((page+1)%5));return;}
-  if(showingEffect){go(page);return;}
   switch(page){
     case PAIR:go(PORTAL);break;
     case DASH:selectedPending=false;startSplash(style);break;
@@ -83,7 +95,7 @@ struct Key{
       if(state){held=false;down=now;}
       else if(!held)press(b);
     }
-    if(b==2&&stable&&!held&&now-down>=800){held=true;press(b,true);}
+    if(b==2&&stable&&!held&&now-down>=(liquidLocked()?2000u:800u)){held=true;press(b,true);}
   }
 } keys[]={{42},{41},{40}};
 
@@ -92,11 +104,21 @@ void showPortal(){
   lcd.fillScreen(ink);line(14,"PORTAL",2,mint);
   line(h/2-54,"Entre na rede",2);line(h/2-22,apName,2,mint);
   line(h/2+8,"Senha  "+apKey,2);
-  line(h/2+44,"192.168.4.1",2,orange);line(h-25,"B3  VOLTAR AO QR",1,dim);
+  line(h/2+44,"192.168.4.1",2,orange);line(h-25,"B2  VOLTAR AO QR",1,dim);
 }
 void drawUI(){
   if(showingEffect){
     animate();
+    if(testingLiquid){
+      int64_t elapsed=frameClock.previous-frameClock.start;
+      if(elapsed>=13*FrameClock::second){
+        testingLiquid=false;go(page);Serial.println("Fim do teste de liquido");
+      }else if(!liquid.burst){
+        int fills=(liquid.count-Liquid::initial)/Liquid::batch;
+        int due=liquid.count==Liquid::capacity?10:3+fills;
+        if(elapsed>=due*FrameClock::second){liquid.add();effectName();}
+      }
+    }
     // Ensaio solicitado pela USB. Não muda o efeito salvo nem grava na flash.
     if(benchmarking && frameClock.previous-frameClock.start>=7*FrameClock::second){
       if(activeStyle+1<STYLE_COUNT)startSplash(activeStyle+1);
@@ -113,8 +135,8 @@ void drawUI(){
     lcd.fillScreen(ink);
     line(14,page==DASH?"TWISTER / 08":page==CAL?"CALIBRAR IMU":"ORIENTACAO",2,mint);
     lcd.drawFastHLine(20,42,w-40,0x21A6);
-    line(h-43,page==CAL?"B3  CALIBRAR":page==DASH?"B3  VER EFEITO":"B3  MUDAR MODO",2);
-    line(h-17,"B1  EFEITO   B2  TELA   B3+  INICIO",1,dim);
+    line(h-43,page==CAL?"B2  CALIBRAR":page==DASH?"B2  VER EFEITO":"B2  MUDAR MODO",2);
+    line(h-17,"B1  TELA   B2  ACAO   B3  INICIO",1,dim);
   }
   if(page==ROTATE){
     line(h/2-55,String(rotation*90)+" graus",3,orange);

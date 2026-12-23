@@ -17,7 +17,7 @@ Preferences prefs;
 void setup(){
   Serial.begin(115200);
   delay(300);
-  Serial.println("\nTwister S3 | V16 | bancada");
+  Serial.println("\nTwister S3 | V18 | bancada");
   prefs.begin("twister13",false);
   rotation=prefs.getUChar("rot",0)%4;style=prefs.getUChar("style",0)%STYLE_COUNT;
   autoRotate=prefs.getBool("autoRot",true);
@@ -41,6 +41,9 @@ void loop(){
   drawUI();
   if(Serial.available()){
     char c=Serial.read();
+    if(c=='l' && !showingEffect && canvas.getBuffer()){
+      testingLiquid=true;startSplash(LIQUID_STYLE);
+    }
     if(c=='f' && !showingEffect && canvas.getBuffer()){
       benchmarking=true;startSplash(0);
     }

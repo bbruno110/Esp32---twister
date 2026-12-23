@@ -1,14 +1,14 @@
-# Twister S3 · V16 de bancada
+# Twister S3 · V18 de bancada
 
 Firmware para ESP32-S3 N16R8, painel ST7789 SPI 240 × 280 e GY-521 conforme os arquivos Twister-V12. O ESP cria um portal local. Nenhum serviço externo, aplicativo ou internet é necessário.
 
 ## Primeira conexão
 
-1. Com a placa alimentada por USB, leia o QR Wi-Fi da tela. A rede começa por **Twister-**. A senha exclusiva aparece na parte inferior. B3 mostra os dados em tamanho maior enquanto a placa está sem rede.
+1. Com a placa alimentada por USB, leia o QR Wi-Fi da tela. A rede começa por **Twister-**. A senha exclusiva aparece na parte inferior. B2 mostra os dados em tamanho maior enquanto a placa está sem rede.
 2. Mantenha o celular conectado mesmo se o sistema indicar falta de internet. Abra [192.168.4.1](http://192.168.4.1/) se o portal não abrir sozinho. O navegador completo do celular é preferível para exportar arquivos.
 3. Em **Wi-Fi**, toque em **Buscar redes** ou marque **Rede oculta ou inserir nome**. Informe a senha da rede de 2,4 GHz. Para rede aberta, deixe a senha vazia. Toque em **Conectar à rede**. O ponto de acesso do ESP continua disponível. O rádio pode mudar de canal e o celular pode precisar reconectar.
 4. Após obter um IP, o ESP salva a rede e permanece na tela atual. Em caso de erro, tente novamente pelo ponto de acesso. O último cadastro bem-sucedido é preservado. Para removê-lo, use **Esquecer rede** no ponto de acesso do ESP.
-5. Para usar o portal pela rede de casa, conecte o celular à mesma rede do ESP. Segure B3 para ver o QR inicial, solte e dê um toque curto em B3. Leia o novo QR **Portal / LAN**. Ele contém o IP e a chave de acesso. Se a rede isolar os clientes ou o IP mudar, volte ao ponto de acesso ou leia o QR atualizado.
+5. Para usar o portal pela rede de casa, conecte o celular à mesma rede do ESP. Volte ao QR inicial com B1 e dê um toque curto em B2. Leia o novo QR **Portal / LAN**. Ele contém o IP e a chave de acesso. Se a rede isolar os clientes ou o IP mudar, volte ao ponto de acesso ou leia o QR atualizado.
 
 O AP e o acesso LAN usam chaves geradas no próprio ESP. Quem tiver o QR pode controlar o painel. A configuração de Wi-Fi é exclusiva do AP. O portal usa HTTP local e a rede salva fica em NVS sem criptografia adicional. Use redes confiáveis e não publique os QR. A senha da rede informada não é devolvida pela API. A placa não compartilha a internet.
 
@@ -16,24 +16,29 @@ O AP e o acesso LAN usam chaves geradas no próprio ESP. Quem tiver o QR pode co
 
 | Controle | Ação |
 |---|---|
-| B1 · IO42 | Primeiro toque reproduz o efeito salvo. Cada novo toque passa para o próximo |
-| B2 · IO41 | Percorre QR Wi-Fi, instrumentos, calibração, orientação e portal |
-| B3 · IO40 | Confirma a ação exibida, alterna os QR ou sai do efeito e volta à tela anterior |
-| B3 por 0,8 s | Volta ao QR inicial |
-| Tela no portal | Salva um dos seis efeitos para o próximo B1. Mostra o FPS e permite escolher rotação automática ou ângulo fixo |
-| Painel no portal | Exibe setas, contadores, acelerômetro, giroscópio e calibração |
+| B1 · GPIO42 | QR Wi-Fi → animação salva → instrumentos → calibração → orientação → portal → QR Wi-Fi |
+| B2 · GPIO41 | Executa a ação indicada. Nas animações, avança um efeito ou abre a seleção pendente do portal |
+| B3 · GPIO40 | Em Líquido, acrescenta água. Nos outros efeitos, volta à página anterior. Nas páginas do painel, volta ao QR |
+| B3 mantido | Em Líquido, reinicia a esfera após 2 s. Fora dele, volta ao QR inicial após 0,8 s |
+| Tela no portal | Salva a escolha de animação e permite ajustar a orientação fora de Líquido |
 
-Na operação normal, as telas só avançam pelos botões físicos. Cada efeito fica em loop até outro toque. B3 na tela de instrumentos reproduz o efeito escolhido. Mudar a orientação preserva a página e o efeito exibido.
+A numeração original foi mantida. Pelo desenho da protoboard, da tela para a direita ficam B3, B2 e B1. Confira pelos GPIOs se a montagem tiver mudado.
 
-## Animações e FPS · V16
+## Animações e FPS · V18
 
-B1 percorre **Redline → Órbita → Horizonte → Líquido → Túnel → Radar** e volta a Redline. Para ir direto à água, selecione **Tela → Líquido** no portal e aperte **B1**. O efeito em execução pode ser diferente do salvo para o próximo toque.
+No QR inicial, pressione B1 para abrir a animação salva. B2 percorre **Redline → Órbita → Horizonte → Líquido → Túnel → Radar**. Para selecionar diretamente, use **Tela → Líquido** no portal e pressione B1 no QR ou B2 durante um efeito.
 
-Em **Líquido**, a tela fica no ângulo de entrada. O sensor controla 90 partículas de água que se juntam, se separam e colidem com a borda. Incline a base com a tela em pé para ver as gotas caírem para o lado mais baixo. Com a tela deitada para cima, faça um giro curto. O giroscópio estima a mudança de direção nesse plano e pode acumular desvio. Incline a base novamente para recuperar a referência da gravidade.
+### Líquido e ruptura por pressão
 
-Durante o efeito, os controles de orientação e alinhamento do portal ficam bloqueados. Ao trocar de efeito ou sair, o firmware retoma o modo anterior, automático ou fixo. Nenhuma preferência de rotação é alterada. Sem o MPU-6050, o LCD indica **SEM IMU** e as gotas deixam de responder ao movimento da placa.
+A esfera começa com 144 gotas (33%). Com a base nivelada e a tela para cima, as gotas se espalham em todas as direções. Com a base inclinada, elas se acumulam no lado mais baixo. Movimentos curtos e giros produzem respingos. O efeito trava temporariamente a orientação do LCD e exibe **SEM IMU** se o sensor estiver ausente.
 
-O LCD e a aba **Tela** mostram a taxa de quadros enviados pelo firmware, atualizada a cada segundo. A meta é 60 fps. Wi-Fi, troca de orientação e outras tarefas podem reduzir a taxa. O SPI não confirma o que o vidro exibiu. Líquido usa 128 × 128 pixels e os demais efeitos usam até 192 × 108. Todos compartilham o mesmo buffer RGB565. Líquido guarda também o último quadro para enviar apenas as partes que mudaram.
+Cada toque curto em B3 injeta 48 gotas. Seis toques enchem a esfera até 432 gotas (100%). A borda pulsa e aparece **B3 +PRESSAO**. O sétimo toque aumenta a pressão. A esfera estufa e começa a vazar. Depois de 1,38 s, a casca se rompe a partir da fissura e a água se espalha. Restam gotas no vidro e uma camada de água ondulando no fundo. Segure B3 por 2 segundos para recomeçar ou saia do efeito. Ao entrar novamente, a esfera volta a 33%. A quantidade de água é temporária.
+
+[Prévia da simulação no PC](Liquido-ruptura.gif)
+
+O LCD e o portal mostram a taxa de quadros enviados. A meta é 60 fps e o desempenho pode variar com a quantidade de gotas. O efeito usa 144 × 144 pixels, com atualização parcial em faixas. Os demais usam até 192 × 108. O SPI não confirma a imagem exibida.
+
+Para ensaiar apenas o Líquido, envie `l` minúsculo pela serial fora de um efeito. Em 13 segundos, a placa enche a esfera, rompe a esfera e volta à página anterior. O campo `burst` fica ativo desde o início da sobrepressão até a reinicialização ou saída. O comando `?` inclui `drops`, `capacity` e `burst` durante o efeito.
 
 Para repetir o ensaio pela USB, envie `f` a 115200 baud fora de uma animação. O teste exibe cada efeito por sete segundos, registra o FPS na serial e retorna à página inicial do ensaio sem alterar a escolha salva. Um toque em qualquer botão interrompe o teste e executa a função normal do botão.
 
@@ -47,16 +52,16 @@ O modo automático começa ativo na primeira instalação. A placa do GY-521 pre
 
 - **Em pé ou inclinada** — vire a base e mantenha a posição por cerca de meio segundo. O acelerômetro define o topo em quatro direções. Na diagonal, com movimento excessivo, durante a calibração ou sem o sensor, a imagem conserva a orientação.
 - **Na mesa, tela para cima** — deixe a base parada por meio segundo. Faça um giro contínuo de 90° ou 180° em cerca de 1 a 2 segundos e pare. O giroscópio estima a mudança relativa ao terminar o gesto. Giros muito rápidos, lentos ou interrompidos podem não ser reconhecidos. Ao ligar deitada, a base parte do último ângulo manual ou de 0°. O sensor não fornece direção absoluta nesse plano.
-- **Travar pelo painel** — B2 até **Orientação**. B3 percorre Auto → 0° → 90° → 180° → 270° → Auto. Também é possível escolher o modo em **Tela → Orientação** pelo portal.
+- **Travar pelo painel** — B1 até **Orientação**. B2 percorre Auto → 0° → 90° → 180° → 270° → Auto. Também é possível escolher o modo em **Tela → Orientação** pelo portal.
 - **Corrigir a montagem** — com a placa em pé, escolha no portal um ângulo fixo que deixe o texto para cima. Aguarde o sensor estabilizar. Em **Corrigir o topo da tela**, pressione **Salvar topo e ativar automática**. Esse ajuste é independente da calibração horizontal do acelerômetro.
 
 Como o display sofreu dano físico, movimente apenas uma base firme e sem vidro exposto. Não pressione o LCD nem force o cabo USB. O projeto continua destinado à bancada.
 
-Para calibrar, apoie o sensor plano e imóvel, com o eixo Z vertical. Na tela **Calibrar**, toque B3 ou use **Calibrar** no portal. São 200 amostras a intervalos de pelo menos 10 ms. O ajuste subtrai os desvios de X, Y e giro e preserva ±1 g em Z. Movimento excessivo ou posição incompatível rejeitam o ajuste. É uma correção em uma posição, sem calibração de escala em seis faces. Girar a tela não muda os eixos físicos.
+Para calibrar, apoie o sensor plano e imóvel, com o eixo Z vertical. Na tela **Calibrar**, toque B2 ou use **Calibrar** no portal. São 200 amostras a intervalos de pelo menos 10 ms. O ajuste subtrai os desvios de X, Y e giro e preserva ±1 g em Z. Movimento excessivo ou posição incompatível rejeitam o ajuste. É uma correção em uma posição, sem calibração de escala em seis faces. Girar a tela não muda os eixos físicos.
 
 ## Mapa elétrico e interpretação
 
-- Tela em SCK 12, MOSI 11, RES 8, DC 9, CS 10. BLK livre conforme a V12. A tela não fornece retorno de imagem pela ligação SPI usada. Se não houver luz, confira o circuito do backlight do módulo exato antes de alterar BLK. Confira VCC, GND e a ordem dos sinais com a alimentação desligada.
+- Tela em SCK 12, MOSI 11, RES 8, DC 9, CS 10. Na tela de reposição testada, um resistor de 1 kΩ entre VCC de 3,3 V e BLK ativou a luz de fundo. Consulte [o guia do BLK](Twister-Atualizacao-Guia-BLK.md). A tela não fornece retorno de imagem pela ligação SPI usada. Se não houver luz, confira o circuito do backlight do módulo exato antes de alterar BLK. Confira VCC, GND e a ordem dos sinais com a alimentação desligada.
 - GY-521 em SDA 1 e SCL 2, I²C 100 kHz. Procura 0x68 e 0x69 com WHO_AM_I 0x68. Botões ativos em nível baixo com filtro de 30 ms.
 - Relé IO21 e RGB IO47 ficam sem comando. XL6019 fora do ensaio. A referência atual é a alimentação USB.
 - O painel **16 vias** usa os rótulos locais da V12. Nenhuma função do conector foi comprovada por medição da moto. As duas setas são as únicas entradas de veículo monitoradas na partida. O estado inativo de uma entrada não comprova presença de sinal nem de opto.
@@ -102,7 +107,15 @@ Serial UART a 115200. Envie `?` para obter o estado JSON ou `w` para testar a bu
 
 ESP32-S3 rev. 0.2 na COM9, 16 MB de flash e 8 MB de PSRAM. O firmware foi gravado com verificação de integridade. Rede Twister-F0C0 iniciada, QR gerado com 29 módulos e MPU-6050 detectado em 0x68. A busca na versão manual retornou 5 nomes de rede e a tela permaneceu no QR. No ensaio dos efeitos antes da mudança de navegação, cada efeito enviou 180 quadros em 3 segundos. No PC foram testados os comandos do portal com respostas simuladas e o formato do estado real da placa. O ensaio não validou as interfaces elétricas da moto.
 
-## Arquivos da V16
+## Ensaio USB da V18 em 23/12/2026
+
+A gravação na COM9 passou na verificação de integridade. O ensaio por USB confirmou o enchimento de 144 a 432 gotas, a sequência de sobrepressão e o retorno ao QR. A esfera cheia registrou 24,5 fps e a sequência de ruptura teve janelas de 54,4 e 39,7 fps. A prévia foi gerada com o renderizador no PC. A imagem no LCD depende de verificação visual.
+
+## Ensaio USB da V17 em 23/12/2026
+
+O ESP32-S3 na COM9 confirmou 144, 192, 240, 288, 336, 384 e 432 gotas, entrada na supernova e retorno ao QR com a animação salva preservada. No ensaio com consultas seriais, a taxa ficou entre 25 e 26 fps com a esfera cheia e chegou a 57,3 fps durante a supernova. A sequência de botões e o limite de 2 segundos foram testados no PC. A posição física dos botões segue o desenho de montagem e ainda precisa de confirmação pelos toques na placa.
+
+## Arquivos da V18
 
 O filtro fica em `TwisterS3/Orientation.h`, a simulação em `TwisterS3/Liquid.h` e o controle de quadros em `TwisterS3/FrameClock.h`. Os testes sintéticos em `tests/rotation.cpp` e `tests/animation.cpp` usam C++17. O estado JSON inclui `rot` (0 a 3), `autoRot`, `rotationLocked` (bloqueio temporário de Líquido), `canAlign`, `mount`, `style` (0 a 5), `activeStyle`, `playing` e `fps`. A versão mantém o namespace de preferências da V13 para preservar a configuração da placa.
 
